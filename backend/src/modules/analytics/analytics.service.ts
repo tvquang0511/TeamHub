@@ -5,7 +5,6 @@ import prisma from "../../infrastructure/database/prisma";
 import env from "../../config/env";
 import { cacheGetJson, cacheKey, cacheSetJson, getAnalyticsCacheVersion } from "../../infrastructure/redis/redisCache";
 import { boardsRepo } from "../boards/boards.repo";
-import { workspacesRepo } from "../workspaces/workspaces.repo";
 
 export const analyticsQuerySchema = z.object({
   range: z.enum(["7d", "30d", "90d", "1y"]).optional(),
@@ -15,6 +14,11 @@ export const analyticsQuerySchema = z.object({
 
 export const topicAnalyticsQuerySchema = z.object({
   range: z.enum(["7d", "30d", "90d", "all"]).optional(),
+});
+
+export const weeklyAnalyticsQuerySchema = z.object({
+  weekStart: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  tzOffsetMinutes: z.coerce.number().int().min(-840).max(840).optional(),
 });
 
 const startOfDayUtc = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
@@ -117,139 +121,124 @@ export class AnalyticsService {
     return response;
   }
 
-  async getWorkspaceAnalytics(userId: string, workspaceId: string) {
-    const membership = await workspacesRepo.findMembership(workspaceId, userId);
-    if (!membership || (membership.role !== "OWNER" && membership.role !== "ADMIN")) {
-      throw new ApiError(403, "WORKSPACE_FORBIDDEN", "Only workspace OWNER/ADMIN can access analytics");
+  async getBoardWeeklyAnalytics(
+    userId: string,
+    boardId: string,
+    query: z.infer<typeof weeklyAnalyticsQuerySchema>,
+  ) {
+    const board = await boardsRepo.findById(boardId);
+    if (!board || board.archivedAt) {
+      throw new ApiError(404, "BOARD_NOT_FOUND", "Board not found");
     }
 
-    const workspace = await prisma.workspaces.findUnique({
-      where: { id: workspaceId },
-      include: {
-        members: {
-          include: {
-            user: {
-              select: { id: true, displayName: true, email: true, avatarUrl: true },
+    const wsMembership = await boardsRepo.isWorkspaceMember(board.workspaceId, userId);
+    if (!wsMembership) {
+      throw new ApiError(403, "WORKSPACE_FORBIDDEN", "You are not a member of this workspace");
+    }
+
+    if (board.visibility !== "WORKSPACE") {
+      const boardMember = await boardsRepo.isBoardMember(boardId, userId);
+      if (!boardMember && wsMembership.role !== "OWNER" && wsMembership.role !== "ADMIN") {
+        throw new ApiError(403, "BOARD_FORBIDDEN", "You are not a member of this board");
+      }
+    }
+
+    const tzOffsetMin = query.tzOffsetMinutes ?? 0;
+
+    // Compute Monday of the requested week (or current local week if omitted)
+    let weekStartDateUtcMidnight: Date;
+    if (query.weekStart) {
+      const parsed = parseDateArg(query.weekStart);
+      if (!parsed) throw new ApiError(400, "INVALID_WEEK_START", "weekStart must be YYYY-MM-DD");
+      weekStartDateUtcMidnight = parsed;
+    } else {
+      // Shift now into user's local clock to determine local Monday
+      const localNow = new Date(Date.now() - tzOffsetMin * 60 * 1000);
+      const localDay = localNow.getUTCDay(); // 0 = Sun, 1 = Mon, ...
+      const diffToMonday = localDay === 0 ? -6 : 1 - localDay;
+      weekStartDateUtcMidnight = addDaysUtc(startOfDayUtc(localNow), diffToMonday);
+    }
+
+    const weekEndDateUtcMidnight = addDaysUtc(weekStartDateUtcMidnight, 6);
+    // Convert local midnight [weekStart 00:00, weekStart+7d 00:00) back to UTC timestamps
+    const rangeStartUtc = new Date(weekStartDateUtcMidnight.getTime() + tzOffsetMin * 60 * 1000);
+    const rangeEndUtc = new Date(addDaysUtc(weekStartDateUtcMidnight, 7).getTime() + tzOffsetMin * 60 * 1000);
+
+    const [boardMembers, boardTopics, cards] = await Promise.all([
+      boardsRepo.listBoardMembers(boardId),
+      (prisma as any).topics.findMany({
+        where: { boardId },
+        orderBy: [{ createdAt: "asc" }],
+        select: { id: true, name: true, color: true },
+      }),
+      (prisma as any).cards.findMany({
+        where: {
+          archivedAt: null,
+          isDone: true,
+          list: { boardId, archivedAt: null },
+          OR: [
+            { doneAt: { gte: rangeStartUtc, lt: rangeEndUtc } },
+            { doneAt: null, updatedAt: { gte: rangeStartUtc, lt: rangeEndUtc } },
+          ],
+        },
+        select: {
+          id: true,
+          title: true,
+          doneAt: true,
+          updatedAt: true,
+          loggedSeconds: true,
+          topicId: true,
+          assignees: {
+            select: {
+              userId: true,
+              user: { select: { id: true, displayName: true, email: true, avatarUrl: true } },
             },
           },
         },
-        boards: {
-          where: { archivedAt: null },
-          include: {
-            lists: {
-              where: { archivedAt: null },
-              include: {
-                cards: {
-                  where: { archivedAt: null },
-                  include: {
-                    assignees: {
-                      include: {
-                        user: { select: { id: true, displayName: true, email: true, avatarUrl: true } },
-                      },
-                    },
-                  },
-                },
-              },
-            },
-          },
-        },
-      },
-    });
+      }),
+    ]);
 
-    if (!workspace) throw new ApiError(404, "WORKSPACE_NOT_FOUND", "Workspace not found");
-
-    let totalCards = 0;
-    let completedCards = 0;
-    let overdueCards = 0;
-    let totalEstimatedHours = 0;
-    let totalLoggedSeconds = 0;
-
-    const now = new Date();
-
-    const boardStats = workspace.boards.map((b) => {
-      let bCards = 0;
-      let bDone = 0;
-      let bOverdue = 0;
-      let bEstimated = 0;
-      let bLogged = 0;
-
-      b.lists.forEach((l) => {
-        l.cards.forEach((c) => {
-          bCards++;
-          if (c.isDone) bDone++;
-          if (c.dueAt && new Date(c.dueAt) < now && !c.isDone) bOverdue++;
-          if (c.estimatedHours) bEstimated += c.estimatedHours;
-          if (c.loggedSeconds) bLogged += c.loggedSeconds;
+    const memberMap = new Map<string, { id: string; displayName: string; email: string; avatarUrl: string | null }>();
+    for (const m of boardMembers as any[]) {
+      if (m.user) {
+        memberMap.set(m.user.id, {
+          id: m.user.id,
+          displayName: m.user.displayName,
+          email: m.user.email,
+          avatarUrl: m.user.avatarUrl ?? null,
         });
-      });
+      }
+    }
 
-      totalCards += bCards;
-      completedCards += bDone;
-      overdueCards += bOverdue;
-      totalEstimatedHours += bEstimated;
-      totalLoggedSeconds += bLogged;
-
-      return {
-        id: b.id,
-        name: b.name,
-        totalCards: bCards,
-        completedCards: bDone,
-        overdueCards: bOverdue,
-        estimatedHours: bEstimated,
-        loggedHours: +(bLogged / 3600).toFixed(1),
-        completionRate: bCards > 0 ? +((bDone / bCards) * 100).toFixed(0) : 0,
-      };
-    });
-
-    const memberStatsMap: Record<string, { user: any; assignedCards: number; completedCards: number; loggedHours: number }> = {};
-
-    workspace.members.forEach((m) => {
-      memberStatsMap[m.userId] = {
-        user: m.user,
-        assignedCards: 0,
-        completedCards: 0,
-        loggedHours: 0,
-      };
-    });
-
-    workspace.boards.forEach((b) => {
-      b.lists.forEach((l) => {
-        l.cards.forEach((c) => {
-          c.assignees.forEach((a) => {
-            if (!memberStatsMap[a.userId]) {
-              memberStatsMap[a.userId] = {
-                user: a.user,
-                assignedCards: 0,
-                completedCards: 0,
-                loggedHours: 0,
-              };
-            }
-            memberStatsMap[a.userId].assignedCards++;
-            if (c.isDone) memberStatsMap[a.userId].completedCards++;
-            if (c.loggedSeconds) memberStatsMap[a.userId].loggedHours += c.loggedSeconds / 3600;
+    const doneCards = (cards as any[]).map((c) => {
+      const assigneeIds: string[] = [];
+      for (const a of c.assignees || []) {
+        assigneeIds.push(a.userId);
+        if (a.user && !memberMap.has(a.user.id)) {
+          memberMap.set(a.user.id, {
+            id: a.user.id,
+            displayName: a.user.displayName,
+            email: a.user.email,
+            avatarUrl: a.user.avatarUrl ?? null,
           });
-        });
-      });
+        }
+      }
+      return {
+        id: c.id as string,
+        title: c.title as string,
+        doneAt: ((c.doneAt ?? c.updatedAt) as Date).toISOString(),
+        loggedSeconds: (c.loggedSeconds as number) || 0,
+        topicId: (c.topicId as string | null) ?? null,
+        assigneeIds,
+      };
     });
-
-    const memberStats = Object.values(memberStatsMap).map((ms) => ({
-      ...ms,
-      loggedHours: +ms.loggedHours.toFixed(1),
-    }));
 
     return {
-      workspace: { id: workspace.id, name: workspace.name },
-      kpis: {
-        totalBoards: workspace.boards.length,
-        totalCards,
-        completedCards,
-        overdueCards,
-        completionRate: totalCards > 0 ? +((completedCards / totalCards) * 100).toFixed(0) : 0,
-        totalEstimatedHours: +totalEstimatedHours.toFixed(1),
-        totalLoggedHours: +(totalLoggedSeconds / 3600).toFixed(1),
-      },
-      boardStats,
-      memberStats,
+      weekStart: toYmd(weekStartDateUtcMidnight),
+      weekEnd: toYmd(weekEndDateUtcMidnight),
+      members: Array.from(memberMap.values()),
+      topics: boardTopics as Array<{ id: string; name: string; color: string | null }>,
+      doneCards,
     };
   }
 

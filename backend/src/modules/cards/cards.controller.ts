@@ -158,6 +158,18 @@ export class CardsController {
     res.status(200).json(result);
   };
 
+  setLoggedTime = async (req: Request, res: Response) => {
+    const userId = req.user!.id;
+    const cardId = String(req.params.id);
+    const raw = Number(req.body.loggedSeconds);
+    if (!Number.isFinite(raw) || raw < 0) {
+      res.status(400).json({ error: { code: "INVALID_LOGGED_SECONDS", message: "loggedSeconds must be a non-negative number" } });
+      return;
+    }
+    const result = await cardsService.setLoggedTime(userId, cardId, raw);
+    res.status(200).json(result);
+  };
+
   setEstimate = async (req: Request, res: Response) => {
     const userId = req.user!.id;
     const cardId = String(req.params.id);

@@ -251,6 +251,11 @@ export class BoardsRepo {
         description: true,
         dueAt: true,
         isDone: true,
+        doneAt: true,
+        estimatedHours: true,
+        loggedSeconds: true,
+        timerStartedAt: true,
+        timerStartedBy: true,
         _count: {
           select: {
             checklists: true,

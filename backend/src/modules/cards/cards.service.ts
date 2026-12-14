@@ -188,12 +188,21 @@ export class CardsService {
     const dueAt = input.dueAt === undefined ? undefined : input.dueAt === null ? null : new Date(input.dueAt);
 
     const isDone = input.isDone === undefined ? undefined : input.isDone;
+    const doneAt =
+      input.isDone === undefined
+        ? undefined
+        : input.isDone
+          ? existing.isDone && existing.doneAt
+            ? undefined
+            : new Date()
+          : null;
 
     const card = await cardsRepo.update(cardId, {
       title: input.title,
       description: input.description ?? undefined,
       dueAt,
       isDone,
+      doneAt,
       position:
         input.position === undefined
           ? undefined
@@ -562,6 +571,29 @@ export class CardsService {
       where: { id: cardId },
       data: {
         loggedSeconds: Math.max(0, currentLogged + secondsToAdd),
+      },
+    });
+
+    await cacheDel(this.cardDetailCacheKey(cardId));
+    await bumpBoardCacheVersion(card.list.board.id);
+    return updated;
+  }
+
+  async setLoggedTime(userId: string, cardId: string, loggedSeconds: number) {
+    const card = await cardsRepo.findCardWorkspaceAndBoard(cardId);
+    if (!card || card.archivedAt) throw new ApiError(404, "CARD_NOT_FOUND", "Card not found");
+
+    const membership = await cardsRepo.isWorkspaceMember(card.list.board.workspaceId, userId);
+    if (!membership) throw new ApiError(403, "WORKSPACE_FORBIDDEN", "Not a workspace member");
+
+    const boardMember = await cardsRepo.isBoardMember(card.list.board.id, userId);
+    if (!boardMember) throw new ApiError(403, "BOARD_FORBIDDEN", "Board is read-only for non-members");
+
+    const nextSeconds = Math.max(0, Math.round(loggedSeconds));
+    const updated = await prisma.cards.update({
+      where: { id: cardId },
+      data: {
+        loggedSeconds: nextSeconds,
       },
     });
 

@@ -19,6 +19,7 @@ vi.mock("../boards/boards.repo", () => ({
     findById: vi.fn(),
     isWorkspaceMember: vi.fn(),
     isBoardMember: vi.fn(),
+    listBoardMembers: vi.fn(),
   },
 }));
 
@@ -94,5 +95,54 @@ describe("Analytics Service - getBoardTopicAnalytics", () => {
 
     // Order: t2 (10800s) -> t1 (3600s) -> unassigned (1800s) -> t3 (0s)
     expect(res.topics.map((t) => t.topic?.id ?? null)).toEqual(["t2", "t1", null, "t3"]);
+  });
+
+  it("getBoardWeeklyAnalytics returns week bounds, members, topics, and doneCards", async () => {
+    vi.mocked(boardsRepo.findById).mockResolvedValue({
+      id: "b1",
+      workspaceId: "w1",
+      visibility: "WORKSPACE",
+      archivedAt: null,
+    } as any);
+    vi.mocked(boardsRepo.isWorkspaceMember).mockResolvedValue({ id: "wm1", role: "MEMBER" } as any);
+    vi.mocked(boardsRepo.listBoardMembers).mockResolvedValue([
+      { user: { id: "u1", displayName: "Alice", email: "a@test.com", avatarUrl: null } },
+    ] as any);
+    vi.mocked((prisma as any).topics.findMany).mockResolvedValue([
+      { id: "t1", name: "Backend", color: "#3B82F6" },
+    ]);
+    const doneDate = new Date("2026-12-15T10:00:00.000Z");
+    vi.mocked((prisma as any).cards.findMany).mockResolvedValue([
+      {
+        id: "c1",
+        title: "Build API",
+        doneAt: doneDate,
+        updatedAt: doneDate,
+        loggedSeconds: 5400,
+        topicId: "t1",
+        assignees: [
+          { userId: "u1", user: { id: "u1", displayName: "Alice", email: "a@test.com", avatarUrl: null } },
+        ],
+      },
+    ]);
+
+    const res = await analyticsService.getBoardWeeklyAnalytics("u1", "b1", {
+      weekStart: "2026-12-14",
+      tzOffsetMinutes: -420,
+    });
+
+    expect(res.weekStart).toBe("2026-12-14");
+    expect(res.weekEnd).toBe("2026-12-20");
+    expect(res.members).toHaveLength(1);
+    expect(res.doneCards).toEqual([
+      {
+        id: "c1",
+        title: "Build API",
+        doneAt: doneDate.toISOString(),
+        loggedSeconds: 5400,
+        topicId: "t1",
+        assigneeIds: ["u1"],
+      },
+    ]);
   });
 });

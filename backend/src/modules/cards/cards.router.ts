@@ -26,6 +26,7 @@ cardsRoutes.patch("/:id/done", cardsController.setDone);
 cardsRoutes.patch("/:id/timer/start", cardsController.startTimer);
 cardsRoutes.patch("/:id/timer/stop", cardsController.stopTimer);
 cardsRoutes.post("/:id/log-time", cardsController.logTimeManual);
+cardsRoutes.patch("/:id/logged-time", cardsController.setLoggedTime);
 cardsRoutes.patch("/:id/estimate", cardsController.setEstimate);
 
 // Reminders (per-user)

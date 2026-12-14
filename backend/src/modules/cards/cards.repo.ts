@@ -56,7 +56,12 @@ export class CardsRepo {
         description: true,
         dueAt: true,
         isDone: true,
+        doneAt: true,
         position: true,
+        estimatedHours: true,
+        loggedSeconds: true,
+        timerStartedAt: true,
+        timerStartedBy: true,
         topicId: true,
         topic: { select: { id: true, boardId: true, name: true, color: true, createdAt: true } },
         archivedAt: true,
@@ -77,7 +82,12 @@ export class CardsRepo {
         description: true,
         dueAt: true,
         isDone: true,
+        doneAt: true,
         position: true,
+        estimatedHours: true,
+        loggedSeconds: true,
+        timerStartedAt: true,
+        timerStartedBy: true,
         topicId: true,
         topic: { select: { id: true, boardId: true, name: true, color: true, createdAt: true } },
         archivedAt: true,
@@ -97,7 +107,12 @@ export class CardsRepo {
         description: true,
         dueAt: true,
         isDone: true,
+        doneAt: true,
         position: true,
+        estimatedHours: true,
+        loggedSeconds: true,
+        timerStartedAt: true,
+        timerStartedBy: true,
         topicId: true,
         topic: { select: { id: true, boardId: true, name: true, color: true, createdAt: true } },
         archivedAt: true,
@@ -115,6 +130,7 @@ export class CardsRepo {
       description?: string | null;
       dueAt?: Date | null;
       isDone?: boolean;
+      doneAt?: Date | null;
       position?: Prisma.Decimal | null;
       archivedAt?: Date | null;
       listId?: string;
@@ -128,6 +144,7 @@ export class CardsRepo {
         description: data.description ?? undefined,
         dueAt: data.dueAt ?? undefined,
         isDone: data.isDone ?? undefined,
+        doneAt: data.doneAt === undefined ? undefined : data.doneAt,
         position: data.position ?? undefined,
         archivedAt: data.archivedAt ?? undefined,
         listId: data.listId,
@@ -140,7 +157,12 @@ export class CardsRepo {
         description: true,
         dueAt: true,
         isDone: true,
+        doneAt: true,
         position: true,
+        estimatedHours: true,
+        loggedSeconds: true,
+        timerStartedAt: true,
+        timerStartedBy: true,
         topicId: true,
         topic: { select: { id: true, boardId: true, name: true, color: true, createdAt: true } },
         archivedAt: true,

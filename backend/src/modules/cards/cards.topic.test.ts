@@ -93,4 +93,18 @@ describe("Cards Service - topic assignment", () => {
     await cardsService.update("u1", "c1", { listId: "l2" });
     expect(cardsRepo.update).toHaveBeenCalledWith("c1", expect.objectContaining({ listId: "l2", topicId: null }));
   });
+
+  it("sets doneAt when marking card done and clears doneAt when unmarking", async () => {
+    await cardsService.update("u1", "c1", { isDone: true });
+    expect(cardsRepo.update).toHaveBeenCalledWith(
+      "c1",
+      expect.objectContaining({ isDone: true, doneAt: expect.any(Date) }),
+    );
+
+    await cardsService.update("u1", "c1", { isDone: false });
+    expect(cardsRepo.update).toHaveBeenCalledWith(
+      "c1",
+      expect.objectContaining({ isDone: false, doneAt: null }),
+    );
+  });
 });

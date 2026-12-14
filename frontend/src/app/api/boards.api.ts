@@ -98,6 +98,11 @@ const mapCard = (c: any): Card => ({
   position: typeof c.position === "number" ? c.position : Number(c.position ?? 0),
   dueAt: c.dueAt ?? undefined,
   isDone: c.isDone ?? undefined,
+  doneAt: c.doneAt ?? null,
+  estimatedHours: c.estimatedHours !== undefined ? c.estimatedHours : null,
+  loggedSeconds: c.loggedSeconds ?? 0,
+  timerStartedAt: c.timerStartedAt ?? null,
+  timerStartedBy: c.timerStartedBy ?? null,
   checklistTotal: Array.isArray(c.checklists)
     ? c.checklists.reduce((sum: number, cl: any) => sum + Number(cl?._count?.items ?? 0), 0)
     : 0,

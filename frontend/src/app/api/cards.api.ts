@@ -47,6 +47,7 @@ const mapCard = (c: any): Card => ({
   position: typeof c.position === "number" ? c.position : Number(c.position ?? 0),
   dueAt: c.dueAt ?? undefined,
   isDone: c.isDone ?? undefined,
+  doneAt: c.doneAt ?? null,
   estimatedHours: c.estimatedHours !== undefined ? c.estimatedHours : null,
   loggedSeconds: c.loggedSeconds ?? 0,
   timerStartedAt: c.timerStartedAt ?? null,
@@ -148,6 +149,11 @@ export const cardsApi = {
 
   logTimeManual: async (cardId: string, seconds: number): Promise<Card> => {
     const response = await httpClient.post<any>(`/cards/${cardId}/log-time`, { seconds });
+    return mapCard(response.data.card || response.data);
+  },
+
+  setLoggedTime: async (cardId: string, loggedSeconds: number): Promise<Card> => {
+    const response = await httpClient.patch<any>(`/cards/${cardId}/logged-time`, { loggedSeconds });
     return mapCard(response.data.card || response.data);
   },
 

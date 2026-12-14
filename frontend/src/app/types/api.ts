@@ -118,6 +118,7 @@ export interface Card {
   position: number;
   dueAt?: string;
   isDone?: boolean;
+  doneAt?: string | null;
   checklistTotal?: number;
   checklistDone?: number;
   labels?: Label[];

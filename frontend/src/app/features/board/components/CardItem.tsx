@@ -43,6 +43,24 @@ type CardDnDItem = {
   listId: string;
 };
 
+const getContrastTextColor = (hex?: string | null): "#FFFFFF" | "#0F172A" => {
+  if (!hex) return "#0F172A";
+  const cleaned = hex.replace("#", "").trim();
+  const full =
+    cleaned.length === 3
+      ? cleaned
+          .split("")
+          .map((ch) => ch + ch)
+          .join("")
+      : cleaned;
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) return "#0F172A";
+  const r = parseInt(full.slice(0, 2), 16);
+  const g = parseInt(full.slice(2, 4), 16);
+  const b = parseInt(full.slice(4, 6), 16);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance < 0.55 ? "#FFFFFF" : "#0F172A";
+};
+
 interface CardItemProps {
   card: Card;
   listId: string;
@@ -451,6 +469,15 @@ export const CardItem: React.FC<CardItemProps> = ({
     }
   };
 
+  const hasTopicColor = !!card.topic?.color;
+  const topicTextColor = hasTopicColor ? getContrastTextColor(card.topic?.color) : undefined;
+  const isDarkTopic = topicTextColor === "#FFFFFF";
+  const metaBadgeClass = hasTopicColor
+    ? isDarkTopic
+      ? "bg-black/25 text-white"
+      : "bg-black/10 text-slate-900"
+    : "bg-muted text-muted-foreground";
+
   return (
     <>
       <div
@@ -460,56 +487,66 @@ export const CardItem: React.FC<CardItemProps> = ({
           cardRef.current = node;
         }}
         onClick={() => setIsModalOpen(true)}
-        className={`group relative cursor-pointer rounded-xl border border-border/70 bg-card/90 p-3 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-border hover:shadow-md hover:bg-card ${
+        style={
+          hasTopicColor
+            ? {
+                backgroundColor: card.topic!.color,
+                color: topicTextColor,
+              }
+            : undefined
+        }
+        className={`group relative cursor-pointer rounded-xl border p-3 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${
+          hasTopicColor
+            ? "border-black/10 hover:brightness-95"
+            : "border-border/70 bg-card/90 hover:border-border hover:bg-card"
+        } ${
           isDragging ? "rotate-2 scale-105 opacity-60 shadow-xl ring-2 ring-primary/80" : ""
-        } ${isOver ? "ring-2 ring-primary border-primary/50 bg-primary/5" : ""}
-        }`}
+        } ${isOver ? "ring-2 ring-primary border-primary/50" : ""}`}
       >
-        {/* Trello-like label bars */}
-        <div className="mb-2 flex h-2 flex-wrap gap-1">
-          {(card.labels || []).slice(0, 5).map((label) => (
-            <span
-              key={label.id}
-              className="h-2 w-10 rounded"
-              style={{ backgroundColor: label.color || "#64748B" }}
-              title={label.name}
-            />
-          ))}
-        </div>
+        {/* Trello-like label bars — only render when card actually has labels */}
+        {(card.labels?.length ?? 0) > 0 ? (
+          <div className="mb-2 flex flex-wrap gap-1">
+            {(card.labels || []).slice(0, 5).map((label) => (
+              <span
+                key={label.id}
+                className="h-2 w-10 rounded ring-1 ring-black/10"
+                style={{ backgroundColor: label.color || "#64748B" }}
+                title={label.name}
+              />
+            ))}
+          </div>
+        ) : null}
 
         <div className="flex items-start justify-between gap-2">
-          <p className="text-sm leading-5">{card.title}</p>
+          <p className="text-sm font-medium leading-5">{card.title}</p>
         </div>
 
         {card.topic ? (
           <div className="mt-1.5">
             <span
-              className="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium"
-              style={{
-                borderColor: card.topic.color || "#64748B",
-                color: card.topic.color || "#64748B",
-                backgroundColor: `${card.topic.color || "#64748B"}14`,
-              }}
+              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${metaBadgeClass}`}
             >
-              <span
-                className="h-1.5 w-1.5 rounded-full"
-                style={{ backgroundColor: card.topic.color || "#64748B" }}
-              />
               {card.topic.name}
             </span>
           </div>
         ) : null}
 
         {(card.dueAt || (card.checklistTotal ?? 0) > 0 || card.isDone || (card.loggedSeconds || 0) > 0 || card.timerStartedAt) ? (
-          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
             {card.isDone ? (
-              <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-2 py-1 text-emerald-700">
+              <span
+                className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-medium ${
+                  hasTopicColor
+                    ? metaBadgeClass
+                    : "bg-emerald-50 text-emerald-700"
+                }`}
+              >
                 <Check className="h-3 w-3" />
                 Done
               </span>
             ) : null}
             {card.dueAt ? (
-              <span className="rounded bg-muted px-2 py-1">
+              <span className={`rounded px-2 py-0.5 ${metaBadgeClass}`}>
                 {new Date(card.dueAt).toLocaleDateString("en-US", {
                   month: "short",
                   day: "numeric",
@@ -518,13 +555,19 @@ export const CardItem: React.FC<CardItemProps> = ({
             ) : null}
 
             {(card.checklistTotal ?? 0) > 0 ? (
-              <span className="rounded bg-muted px-2 py-1">
+              <span className={`rounded px-2 py-0.5 ${metaBadgeClass}`}>
                 ✓ {card.checklistDone ?? 0}/{card.checklistTotal ?? 0}
               </span>
             ) : null}
 
             {(card.loggedSeconds || 0) > 0 || card.timerStartedAt ? (
-              <span className={`inline-flex items-center gap-1 rounded px-2 py-1 ${card.timerStartedAt ? "bg-red-500/10 text-red-600 font-bold animate-pulse border border-red-500/30" : "bg-muted text-muted-foreground"}`}>
+              <span
+                className={`inline-flex items-center gap-1 rounded px-2 py-0.5 ${
+                  card.timerStartedAt
+                    ? "bg-red-600 text-white font-bold animate-pulse"
+                    : metaBadgeClass
+                }`}
+              >
                 ⏱️ {((card.loggedSeconds || 0) / 3600).toFixed(1)}h
               </span>
             ) : null}

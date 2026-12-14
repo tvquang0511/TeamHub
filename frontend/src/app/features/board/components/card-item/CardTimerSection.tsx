@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Play, Square, Clock, Plus } from "lucide-react";
+import { Play, Square, Clock, Pencil, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { cardsApi } from "../../../../api/cards.api";
 import type { Card } from "../../../../types/api";
@@ -11,7 +11,6 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "../../../../components/ui/popover";
-import { Progress } from "../../../../components/ui/progress";
 
 interface CardTimerSectionProps {
   card: Card;
@@ -22,21 +21,15 @@ interface CardTimerSectionProps {
 export const CardTimerSection: React.FC<CardTimerSectionProps> = ({ card, boardId, canWrite }) => {
   const queryClient = useQueryClient();
   const [liveElapsed, setLiveElapsed] = useState(0);
-  const [manualMinutes, setManualMinutes] = useState("");
-  const [estimateInput, setEstimateInput] = useState(card.estimatedHours ? String(card.estimatedHours) : "");
-  const [prevEstimate, setPrevEstimate] = useState(card.estimatedHours);
-
-  // Adjust state during render when prop changes
-  if (card.estimatedHours !== prevEstimate) {
-    setPrevEstimate(card.estimatedHours);
-    setEstimateInput(card.estimatedHours ? String(card.estimatedHours) : "");
-  }
+  const [editHours, setEditHours] = useState("0");
+  const [editMinutes, setEditMinutes] = useState("0");
+  const [isEditOpen, setIsEditOpen] = useState(false);
 
   const isTimerRunning = !!card.timerStartedAt;
 
-  // Live timer interval update
   useEffect(() => {
     if (!isTimerRunning || !card.timerStartedAt) {
+      setLiveElapsed(0);
       return;
     }
 
@@ -64,21 +57,19 @@ export const CardTimerSection: React.FC<CardTimerSectionProps> = ({ card, boardI
         })),
       };
     });
+    queryClient.invalidateQueries({ queryKey: ["board", boardId, "analytics"] });
   };
 
   const startTimerMutation = useMutation({
     mutationFn: () => cardsApi.startTimer(card.id),
     onMutate: () => {
-      // Instant Optimistic update
-      const now = new Date().toISOString();
-      updateCardCache({ ...card, timerStartedAt: now });
+      updateCardCache({ ...card, timerStartedAt: new Date().toISOString() });
     },
     onSuccess: (updatedCard) => {
       updateCardCache(updatedCard);
       toast.success("Đã bắt đầu bấm giờ!");
     },
     onError: () => {
-      // Rollback on error
       queryClient.invalidateQueries({ queryKey: ["board", boardId, "detail"] });
     },
   });
@@ -86,14 +77,12 @@ export const CardTimerSection: React.FC<CardTimerSectionProps> = ({ card, boardI
   const stopTimerMutation = useMutation({
     mutationFn: () => cardsApi.stopTimer(card.id),
     onMutate: () => {
-      // Instant Optimistic update
-      const addedSec = liveElapsed;
-      const newLogged = (card.loggedSeconds || 0) + addedSec;
+      const newLogged = (card.loggedSeconds || 0) + liveElapsed;
       updateCardCache({ ...card, loggedSeconds: newLogged, timerStartedAt: null, timerStartedBy: null });
     },
     onSuccess: (updatedCard) => {
       updateCardCache(updatedCard);
-      toast.success("Đã dừng bấm giờ và lưu thời gian!");
+      toast.success("Đã dừng bấm giờ và lưu thời gian thực!");
     },
     onError: () => {
       queryClient.invalidateQueries({ queryKey: ["board", boardId, "detail"] });
@@ -104,16 +93,16 @@ export const CardTimerSection: React.FC<CardTimerSectionProps> = ({ card, boardI
     mutationFn: (seconds: number) => cardsApi.logTimeManual(card.id, seconds),
     onSuccess: (updatedCard) => {
       updateCardCache(updatedCard);
-      setManualMinutes("");
-      toast.success("Đã ghi nhận thời gian thủ công!");
+      toast.success("Đã cộng thêm thời gian thực!");
     },
   });
 
-  const setEstimateMutation = useMutation({
-    mutationFn: (hours: number | null) => cardsApi.setEstimate(card.id, hours),
+  const setLoggedTimeMutation = useMutation({
+    mutationFn: (loggedSeconds: number) => cardsApi.setLoggedTime(card.id, loggedSeconds),
     onSuccess: (updatedCard) => {
       updateCardCache(updatedCard);
-      toast.success("Đã cập nhật thời gian ước tính (Estimate)!");
+      setIsEditOpen(false);
+      toast.success("Đã cập nhật thời gian thực!");
     },
   });
 
@@ -129,28 +118,35 @@ export const CardTimerSection: React.FC<CardTimerSectionProps> = ({ card, boardI
     return `${pad(minutes)}m ${pad(secs)}s`;
   };
 
-  const formatHoursDisplay = (totalSeconds: number) => {
-    const hours = (totalSeconds / 3600).toFixed(1);
-    return `${hours} giờ`;
+  const totalLoggedSec = (card.loggedSeconds || 0) + (isTimerRunning ? liveElapsed : 0);
+  const loggedHoursText = `${(totalLoggedSec / 3600).toFixed(2).replace(/\.00$/, "")} giờ`;
+
+  const openEditPopover = (open: boolean) => {
+    if (open) {
+      const base = card.loggedSeconds || 0;
+      setEditHours(String(Math.floor(base / 3600)));
+      setEditMinutes(String(Math.floor((base % 3600) / 60)));
+    }
+    setIsEditOpen(open);
   };
 
-  const totalLoggedSec = (card.loggedSeconds || 0) + (isTimerRunning ? liveElapsed : 0);
-  const loggedHoursNum = totalLoggedSec / 3600;
-  const estimatedHoursNum = card.estimatedHours || 0;
-  const progressPct = estimatedHoursNum > 0 ? Math.min(100, (loggedHoursNum / estimatedHoursNum) * 100) : 0;
-  const isOverBudget = estimatedHoursNum > 0 && loggedHoursNum > estimatedHoursNum;
+  const handleSaveDirectTime = () => {
+    const h = Math.max(0, parseFloat(editHours) || 0);
+    const m = Math.max(0, parseFloat(editMinutes) || 0);
+    const totalSec = Math.round(h * 3600 + m * 60);
+    setLoggedTimeMutation.mutate(totalSec);
+  };
 
   return (
-    <div className="rounded-xl border border-border/60 bg-muted/30 p-4 space-y-4">
-      <div className="flex items-center justify-between">
+    <div className="rounded-xl border border-border/60 bg-muted/30 p-4 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Clock className="h-4 w-4 text-primary" />
           <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-            Quản lý Thời gian (Time Tracking)
+            Thời gian thực (dùng cho thống kê)
           </h4>
         </div>
 
-        {/* Start / Stop Timer Button */}
         {canWrite && (
           <div className="flex items-center gap-2">
             {isTimerRunning ? (
@@ -173,118 +169,114 @@ export const CardTimerSection: React.FC<CardTimerSectionProps> = ({ card, boardI
                 className="h-8 gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
               >
                 <Play className="h-3.5 w-3.5 fill-current" />
-                <span>Bắt đầu Bấm giờ</span>
+                <span>Bấm giờ</span>
               </Button>
             )}
           </div>
         )}
       </div>
 
-      {/* Logged & Estimate Stats */}
-      <div className="grid grid-cols-2 gap-3 text-xs">
-        <div className="rounded-lg border bg-background p-2.5">
-          <div className="text-muted-foreground mb-1">Thời gian đã làm:</div>
-          <div className="text-base font-bold text-foreground">
-            {formatHoursDisplay(totalLoggedSec)}
-            <span className="text-xs font-normal text-muted-foreground ml-1">
+      {/* Main Actual Time Display + Direct Edit */}
+      <div className="rounded-lg border bg-background p-3 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div className="text-lg font-bold text-foreground">
+            {loggedHoursText}
+            <span className="text-xs font-normal text-muted-foreground ml-1.5">
               ({formatSecondsToHms(totalLoggedSec)})
             </span>
           </div>
+          {card.isDone && card.doneAt ? (
+            <div className="text-[11px] text-emerald-700 mt-0.5">
+              Đã bấm Done lúc: {new Date(card.doneAt).toLocaleString("vi-VN")}
+            </div>
+          ) : null}
         </div>
 
-        <div className="rounded-lg border bg-background p-2.5">
-          <div className="flex items-center justify-between mb-1">
-            <span className="text-muted-foreground">Ước tính (Estimate):</span>
-            {canWrite && (
-              <Popover>
-                <PopoverTrigger asChild>
-                  <button className="text-[10px] text-primary hover:underline">Sửa</button>
-                </PopoverTrigger>
-                <PopoverContent align="end" className="w-48 p-3">
-                  <div className="space-y-2">
-                    <label className="text-xs font-medium">Số giờ ước tính:</label>
+        {canWrite && (
+          <div className="flex items-center gap-1.5">
+            <Popover open={isEditOpen} onOpenChange={openEditPopover}>
+              <PopoverTrigger asChild>
+                <Button type="button" size="sm" variant="outline" className="h-7 gap-1 text-xs">
+                  <Pencil className="h-3 w-3" />
+                  Sửa trực tiếp
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-64 p-3 space-y-3">
+                <div className="text-xs font-semibold">Đặt lại tổng thời gian thực</div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-[11px] text-muted-foreground">Giờ</label>
                     <Input
                       type="number"
+                      min="0"
                       step="0.5"
-                      placeholder="VD: 4.5"
-                      value={estimateInput}
-                      onChange={(e) => setEstimateInput(e.target.value)}
-                      className="h-8 text-xs"
+                      value={editHours}
+                      onChange={(e) => setEditHours(e.target.value)}
+                      className="h-8 text-xs mt-1"
                     />
-                    <Button
-                      size="sm"
-                      className="w-full h-7 text-xs"
-                      onClick={() => {
-                        const val = parseFloat(estimateInput);
-                        setEstimateMutation.mutate(isNaN(val) ? null : val);
-                      }}
-                    >
-                      Lưu Estimate
-                    </Button>
                   </div>
-                </PopoverContent>
-              </Popover>
-            )}
+                  <div>
+                    <label className="text-[11px] text-muted-foreground">Phút</label>
+                    <Input
+                      type="number"
+                      min="0"
+                      step="5"
+                      value={editMinutes}
+                      onChange={(e) => setEditMinutes(e.target.value)}
+                      className="h-8 text-xs mt-1"
+                    />
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="h-7 text-xs text-muted-foreground"
+                    disabled={setLoggedTimeMutation.isPending}
+                    onClick={() => setLoggedTimeMutation.mutate(0)}
+                  >
+                    <RotateCcw className="h-3 w-3 mr-1" />
+                    Về 0
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="h-7 text-xs"
+                    disabled={setLoggedTimeMutation.isPending}
+                    onClick={handleSaveDirectTime}
+                  >
+                    Lưu thời gian
+                  </Button>
+                </div>
+              </PopoverContent>
+            </Popover>
           </div>
-          <div className="text-base font-bold text-foreground">
-            {estimatedHoursNum > 0 ? `${estimatedHoursNum} giờ` : "Chưa đặt"}
-          </div>
-        </div>
+        )}
       </div>
 
-      {/* Progress Bar vs Estimate */}
-      {estimatedHoursNum > 0 && (
-        <div className="space-y-1.5">
-          <div className="flex justify-between text-[11px]">
-            <span className="text-muted-foreground">Tiến độ thời gian làm:</span>
-            <span className={`font-semibold ${isOverBudget ? "text-red-500" : "text-emerald-600"}`}>
-              {progressPct.toFixed(0)}% {isOverBudget && "(Vượt thời gian ước tính!)"}
-            </span>
-          </div>
-          <Progress
-            value={progressPct}
-            className={`h-2 ${isOverBudget ? "bg-red-200" : ""}`}
-          />
-        </div>
-      )}
-
-      {/* Manual Time Logging */}
+      {/* Quick Add Buttons */}
       {canWrite && (
-        <div className="flex items-center justify-end pt-1">
-          <Popover>
-            <PopoverTrigger asChild>
-              <button className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground hover:underline">
-                <Plus className="h-3.5 w-3.5" />
-                <span>Thêm thời gian thủ công</span>
-              </button>
-            </PopoverTrigger>
-            <PopoverContent align="end" className="w-56 p-3">
-              <div className="space-y-2">
-                <label className="text-xs font-medium">Nhập số phút đã làm:</label>
-                <Input
-                  type="number"
-                  placeholder="VD: 30 (phút)"
-                  value={manualMinutes}
-                  onChange={(e) => setManualMinutes(e.target.value)}
-                  className="h-8 text-xs"
-                />
-                <Button
-                  size="sm"
-                  className="w-full h-7 text-xs"
-                  onClick={() => {
-                    const mins = parseInt(manualMinutes);
-                    if (isNaN(mins) || mins <= 0) {
-                      toast.error("Vui lòng nhập số phút hợp lệ");
-                      return;
-                    }
-                    logManualMutation.mutate(mins * 60);
-                  }}
-                >
-                  Ghi nhận thời gian
-                </Button>
-              </div>
-            </PopoverContent>
-          </Popover>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] text-muted-foreground mr-1">Cộng nhanh:</span>
+          {[
+            { label: "+15p", sec: 15 * 60 },
+            { label: "+30p", sec: 30 * 60 },
+            { label: "+1h", sec: 60 * 60 },
+            { label: "+2h", sec: 120 * 60 },
+          ].map((preset) => (
+            <Button
+              key={preset.label}
+              type="button"
+              size="sm"
+              variant="secondary"
+              className="h-6 px-2 text-[11px]"
+              disabled={logManualMutation.isPending}
+              onClick={() => logManualMutation.mutate(preset.sec)}
+            >
+              {preset.label}
+            </Button>
+          ))}
         </div>
       )}
     </div>

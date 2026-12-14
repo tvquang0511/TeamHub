@@ -310,6 +310,7 @@ model cards {
   description String?
   dueAt       DateTime? @map("due_at")
   isDone      Boolean  @default(false) @map("is_done")
+  doneAt      DateTime? @map("done_at")
   position    Decimal  @db.Decimal(65, 30)
   archivedAt  DateTime? @map("archived_at")
 
@@ -335,6 +336,7 @@ model cards {
 
   @@index([listId, position], map: "idx_cards_list_position")
   @@index([topicId], map: "idx_cards_topic_id")
+  @@index([doneAt], map: "idx_cards_done_at")
   @@map("cards")
 }
 

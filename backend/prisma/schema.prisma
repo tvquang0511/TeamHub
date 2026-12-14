@@ -257,6 +257,7 @@ model boards {
   messages  board_messages[]
   messageAttachments board_message_attachments[]
   labels    labels[]
+  topics    topics[]
   activities activities[]
   metricsDaily board_metrics_daily[]
   metricsMonthly board_metrics_monthly[]
@@ -316,11 +317,13 @@ model cards {
   loggedSeconds  Int       @default(0) @map("logged_seconds")
   timerStartedAt DateTime? @map("timer_started_at")
   timerStartedBy String?   @db.Uuid @map("timer_started_by")
+  topicId        String?   @db.Uuid @map("topic_id")
 
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
-  list lists @relation(fields: [listId], references: [id], onDelete: Cascade)
+  list  lists   @relation(fields: [listId], references: [id], onDelete: Cascade)
+  topic topics? @relation(fields: [topicId], references: [id], onDelete: SetNull)
 
   comments    card_comments[]
   assignees   card_assignees[]
@@ -331,6 +334,7 @@ model cards {
   activities  activities[]
 
   @@index([listId, position], map: "idx_cards_list_position")
+  @@index([topicId], map: "idx_cards_topic_id")
   @@map("cards")
 }
 
@@ -422,6 +426,21 @@ model card_labels {
   @@unique([cardId, labelId], map: "uq_card_labels_card_label")
   @@index([labelId], map: "idx_card_labels_label_id")
   @@map("card_labels")
+}
+
+model topics {
+  id        String   @id @default(uuid()) @db.Uuid
+  boardId   String   @db.Uuid @map("board_id")
+
+  name      String
+  color     String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  board boards  @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  cards cards[]
+
+  @@index([boardId], map: "idx_topics_board_id")
+  @@map("topics")
 }
 
 model checklists {

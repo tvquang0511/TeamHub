@@ -1,37 +1,7 @@
 import { httpClient } from "./http";
 import type { BoardAnalyticsResponse } from "../types/api";
 
-export interface WorkspaceAnalyticsResponse {
-  workspace: { id: string; name: string };
-  kpis: {
-    totalBoards: number;
-    totalCards: number;
-    completedCards: number;
-    overdueCards: number;
-    completionRate: number;
-    totalEstimatedHours: number;
-    totalLoggedHours: number;
-  };
-  boardStats: Array<{
-    id: string;
-    name: string;
-    totalCards: number;
-    completedCards: number;
-    overdueCards: number;
-    estimatedHours: number;
-    loggedHours: number;
-    completionRate: number;
-  }>;
-  memberStats: Array<{
-    user: { id: string; displayName: string; email: string; avatarUrl?: string | null };
-    assignedCards: number;
-    completedCards: number;
-    loggedHours: number;
-  }>;
-}
-
 type AnalyticsEnvelope = { analytics: BoardAnalyticsResponse };
-type WorkspaceAnalyticsEnvelope = { analytics: WorkspaceAnalyticsResponse };
 
 export interface BoardTopicStatItem {
   topic: { id: string; name: string; color: string | null } | null;
@@ -52,7 +22,32 @@ export interface BoardTopicAnalyticsResponse {
   topics: BoardTopicStatItem[];
 }
 
+export interface BoardWeeklyDoneCard {
+  id: string;
+  title: string;
+  doneAt: string;
+  loggedSeconds: number;
+  topicId: string | null;
+  assigneeIds: string[];
+}
+
+export interface BoardWeeklyMember {
+  id: string;
+  displayName: string;
+  email: string;
+  avatarUrl: string | null;
+}
+
+export interface BoardWeeklyAnalyticsResponse {
+  weekStart: string;
+  weekEnd: string;
+  members: BoardWeeklyMember[];
+  topics: Array<{ id: string; name: string; color: string | null }>;
+  doneCards: BoardWeeklyDoneCard[];
+}
+
 type TopicAnalyticsEnvelope = { analytics: BoardTopicAnalyticsResponse };
+type WeeklyAnalyticsEnvelope = { analytics: BoardWeeklyAnalyticsResponse };
 
 export const analyticsApi = {
   getBoardAnalytics: async (
@@ -65,8 +60,16 @@ export const analyticsApi = {
     return res.data.analytics;
   },
 
-  getWorkspaceAnalytics: async (workspaceId: string): Promise<WorkspaceAnalyticsResponse> => {
-    const res = await httpClient.get<WorkspaceAnalyticsEnvelope>(`/workspaces/${workspaceId}/analytics`);
+  getBoardWeeklyAnalytics: async (
+    boardId: string,
+    params?: { weekStart?: string; tzOffsetMinutes?: number },
+  ): Promise<BoardWeeklyAnalyticsResponse> => {
+    const res = await httpClient.get<WeeklyAnalyticsEnvelope>(`/boards/${boardId}/analytics/weekly`, {
+      params: {
+        weekStart: params?.weekStart,
+        tzOffsetMinutes: params?.tzOffsetMinutes ?? new Date().getTimezoneOffset(),
+      },
+    });
     return res.data.analytics;
   },
 

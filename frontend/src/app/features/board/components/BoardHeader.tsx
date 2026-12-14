@@ -43,7 +43,9 @@ export const BoardHeader: React.FC<BoardHeaderProps> = ({
   const canUpdateBoardSettings =
     (board.actor as any)?.canUpdateBoardSettings ?? board.actor?.canWriteBoard ?? false;
   const canViewAnalytics =
-    board.actor?.boardRole === "OWNER" || board.actor?.boardRole === "ADMIN";
+    board.actor?.isBoardMember !== false ||
+    board.actor?.boardRole === "OWNER" ||
+    board.actor?.boardRole === "ADMIN";
   const visibility = board.privacy === "WORKSPACE" ? "WORKSPACE" : "PRIVATE";
 
   const toggleDisabledReason = useMemo(() => {
@@ -302,7 +304,7 @@ export const BoardHeader: React.FC<BoardHeaderProps> = ({
             size="sm"
             onClick={() => {
               if (!canViewAnalytics) {
-                toast.error("Chỉ OWNER/ADMIN mới xem được thống kê");
+                toast.error("Bạn không có quyền xem thống kê board này");
                 return;
               }
               navigate(`/boards/${board.id}/analytics`);

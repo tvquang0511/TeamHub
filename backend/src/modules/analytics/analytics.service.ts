@@ -13,6 +13,10 @@ export const analyticsQuerySchema = z.object({
   to: z.string().optional(),
 });
 
+export const topicAnalyticsQuerySchema = z.object({
+  range: z.enum(["7d", "30d", "90d", "all"]).optional(),
+});
+
 const startOfDayUtc = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 const addDaysUtc = (d: Date, days: number) => new Date(d.getTime() + days * 24 * 60 * 60 * 1000);
 
@@ -246,6 +250,123 @@ export class AnalyticsService {
       },
       boardStats,
       memberStats,
+    };
+  }
+
+  async getBoardTopicAnalytics(
+    userId: string,
+    boardId: string,
+    query: z.infer<typeof topicAnalyticsQuerySchema>,
+  ) {
+    const board = await boardsRepo.findById(boardId);
+    if (!board || board.archivedAt) {
+      throw new ApiError(404, "BOARD_NOT_FOUND", "Board not found");
+    }
+
+    const wsMembership = await boardsRepo.isWorkspaceMember(board.workspaceId, userId);
+    if (!wsMembership) {
+      throw new ApiError(403, "WORKSPACE_FORBIDDEN", "You are not a member of this workspace");
+    }
+
+    if (board.visibility !== "WORKSPACE") {
+      const boardMember = await boardsRepo.isBoardMember(boardId, userId);
+      if (!boardMember && wsMembership.role !== "OWNER" && wsMembership.role !== "ADMIN") {
+        throw new ApiError(403, "BOARD_FORBIDDEN", "You are not a member of this board");
+      }
+    }
+
+    const range = query.range ?? "7d";
+    const days = range === "7d" ? 7 : range === "30d" ? 30 : range === "90d" ? 90 : null;
+    const fromDate = days ? new Date(Date.now() - days * 24 * 60 * 60 * 1000) : null;
+
+    // ponytail: filters by card.updatedAt; add card_time_logs if per-session time attribution is needed
+    const [boardTopics, cards] = await Promise.all([
+      (prisma as any).topics.findMany({
+        where: { boardId },
+        orderBy: [{ createdAt: "asc" }],
+        select: { id: true, name: true, color: true },
+      }),
+      (prisma as any).cards.findMany({
+        where: {
+          archivedAt: null,
+          list: { boardId, archivedAt: null },
+          ...(fromDate ? { updatedAt: { gte: fromDate } } : {}),
+        },
+        select: {
+          id: true,
+          topicId: true,
+          isDone: true,
+          loggedSeconds: true,
+          estimatedHours: true,
+        },
+      }),
+    ]);
+
+    type Bucket = {
+      topic: { id: string; name: string; color: string | null } | null;
+      cardCount: number;
+      doneCount: number;
+      loggedSeconds: number;
+      estimatedHours: number;
+    };
+
+    const buckets = new Map<string, Bucket>();
+    for (const t of boardTopics as Array<{ id: string; name: string; color: string | null }>) {
+      buckets.set(t.id, { topic: t, cardCount: 0, doneCount: 0, loggedSeconds: 0, estimatedHours: 0 });
+    }
+
+    let totalLoggedSeconds = 0;
+    let totalCards = 0;
+
+    for (const c of cards as Array<{
+      topicId: string | null;
+      isDone: boolean;
+      loggedSeconds: number;
+      estimatedHours: number | null;
+    }>) {
+      totalCards++;
+      const logged = c.loggedSeconds || 0;
+      totalLoggedSeconds += logged;
+
+      const key = c.topicId ?? "__unassigned__";
+      let bucket = buckets.get(key);
+      if (!bucket) {
+        bucket = { topic: null, cardCount: 0, doneCount: 0, loggedSeconds: 0, estimatedHours: 0 };
+        buckets.set(key, bucket);
+      }
+      bucket.cardCount++;
+      if (c.isDone) bucket.doneCount++;
+      bucket.loggedSeconds += logged;
+      if (c.estimatedHours) bucket.estimatedHours += c.estimatedHours;
+    }
+
+    const topics = Array.from(buckets.values())
+      .map((b) => ({
+        topic: b.topic,
+        cardCount: b.cardCount,
+        doneCount: b.doneCount,
+        loggedSeconds: b.loggedSeconds,
+        loggedHours: +(b.loggedSeconds / 3600).toFixed(2),
+        estimatedHours: +b.estimatedHours.toFixed(2),
+        percentage: totalLoggedSeconds > 0 ? +((b.loggedSeconds / totalLoggedSeconds) * 100).toFixed(1) : 0,
+      }))
+      .sort((a, b) => {
+        if (b.loggedSeconds !== a.loggedSeconds) return b.loggedSeconds - a.loggedSeconds;
+        if (b.cardCount !== a.cardCount) return b.cardCount - a.cardCount;
+        if (a.topic === null && b.topic !== null) return 1;
+        if (a.topic !== null && b.topic === null) return -1;
+        return 0;
+      });
+
+    const topTopic = topics.find((t) => t.topic !== null && t.loggedSeconds > 0) ?? null;
+
+    return {
+      range,
+      totalLoggedSeconds,
+      totalLoggedHours: +(totalLoggedSeconds / 3600).toFixed(2),
+      totalCards,
+      topTopic,
+      topics,
     };
   }
 }

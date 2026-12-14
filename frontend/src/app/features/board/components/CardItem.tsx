@@ -521,16 +521,6 @@ export const CardItem: React.FC<CardItemProps> = ({
           <p className="text-sm font-medium leading-5">{card.title}</p>
         </div>
 
-        {card.topic ? (
-          <div className="mt-1.5">
-            <span
-              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${metaBadgeClass}`}
-            >
-              {card.topic.name}
-            </span>
-          </div>
-        ) : null}
-
         {(card.dueAt || (card.checklistTotal ?? 0) > 0 || card.isDone || (card.loggedSeconds || 0) > 0 || card.timerStartedAt) ? (
           <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
             {card.isDone ? (

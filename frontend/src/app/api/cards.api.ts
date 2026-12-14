@@ -3,6 +3,7 @@ import type {
   Card,
   CreateCardRequest,
   Label,
+  Topic,
   ReminderJob,
   UpdateCardRequest,
   MoveCardRequest,
@@ -20,6 +21,14 @@ const mapLabel = (l: any): Label => ({
   color: l.color ?? "#64748B",
   boardId: l.boardId ?? "",
   createdAt: l.createdAt ?? new Date().toISOString(),
+});
+
+const mapTopic = (t: any): Topic => ({
+  id: t.id,
+  name: t.name,
+  color: t.color ?? "#64748B",
+  boardId: t.boardId ?? "",
+  createdAt: t.createdAt ?? new Date().toISOString(),
 });
 
 const mapUser = (u: any): User => ({
@@ -43,6 +52,8 @@ const mapCard = (c: any): Card => ({
   timerStartedAt: c.timerStartedAt ?? null,
   timerStartedBy: c.timerStartedBy ?? null,
   labels: Array.isArray(c.labels) ? c.labels.map(mapLabel) : [],
+  topicId: c.topicId ?? c.topic?.id ?? null,
+  topic: c.topic ? mapTopic(c.topic) : null,
   assignees: Array.isArray(c.assignees) ? c.assignees.map(mapUser) : [],
   createdAt: c.createdAt ?? new Date().toISOString(),
   updatedAt: c.updatedAt ?? new Date().toISOString(),
@@ -80,6 +91,7 @@ export const cardsApi = {
       description: data.description,
       dueAt: data.dueAt === undefined ? data.dueDate : data.dueAt,
       isDone: data.isDone,
+      topicId: data.topicId,
     });
     return mapCard(response.data.card);
   },

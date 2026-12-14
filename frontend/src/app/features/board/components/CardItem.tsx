@@ -21,6 +21,13 @@ import { Input } from "../../../components/ui/input";
 import { Textarea } from "../../../components/ui/textarea";
 import { Label } from "../../../components/ui/label";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "../../../components/ui/select";
+import {
   Calendar,
   ChevronLeft,
   Check,
@@ -73,6 +80,7 @@ export const CardItem: React.FC<CardItemProps> = ({
     "detail",
   ]);
   const boardLabels = boardDetail?.labels ?? [];
+  const boardTopics = boardDetail?.topics ?? [];
   const canWriteBoard = boardDetail?.actor?.canWriteBoard ?? true;
   const isReadOnlyBoard = !canWriteBoard;
   const canCreateLabels =
@@ -169,13 +177,20 @@ export const CardItem: React.FC<CardItemProps> = ({
   }), [card.id, canWriteBoard, onCardDropped]);
 
   const updateCardMutation = useMutation({
-    mutationFn: (data: { title?: string; description?: string }) =>
+    mutationFn: (data: { title?: string; description?: string; topicId?: string | null }) =>
       cardsApi.update(card.id, data),
     onMutate: async (data) => {
       const key = ["board", boardId, "detail"] as const;
       await queryClient.cancelQueries({ queryKey: key });
       const previous = queryClient.getQueryData<BoardDetail>(key);
       if (!previous) return { previous };
+
+      const nextTopic =
+        data.topicId === undefined
+          ? undefined
+          : data.topicId === null
+            ? null
+            : (previous.topics ?? []).find((t) => t.id === data.topicId) ?? null;
 
       const lists = previous.lists.map((l) => {
         if (l.id !== listId) return l;
@@ -185,6 +200,8 @@ export const CardItem: React.FC<CardItemProps> = ({
                 ...c,
                 title: data.title ?? c.title,
                 description: data.description ?? c.description,
+                topicId: data.topicId === undefined ? c.topicId : data.topicId,
+                topic: nextTopic === undefined ? c.topic : nextTopic,
                 updatedAt: new Date().toISOString(),
               }
             : c
@@ -203,17 +220,18 @@ export const CardItem: React.FC<CardItemProps> = ({
     onSuccess: (updated) => {
       const key = ["board", boardId, "detail"] as const;
       const current = queryClient.getQueryData<BoardDetail>(key);
-      if (!current) return;
+      if (current) {
+        const lists = current.lists.map((l) => {
+          if (l.id !== updated.listId) return l;
+          const cards = l.cards.map((c) =>
+            c.id === updated.id ? mergeCardPreserveRelations(c, updated) : c,
+          );
+          return { ...l, cards };
+        });
 
-      const lists = current.lists.map((l) => {
-        if (l.id !== updated.listId) return l;
-        const cards = l.cards.map((c) =>
-          c.id === updated.id ? mergeCardPreserveRelations(c, updated) : c,
-        );
-        return { ...l, cards };
-      });
-
-      queryClient.setQueryData<BoardDetail>(key, { ...current, lists });
+        queryClient.setQueryData<BoardDetail>(key, { ...current, lists });
+      }
+      queryClient.invalidateQueries({ queryKey: ["board", boardId, "analytics", "topics"] });
       toast.success("Đã lưu thay đổi");
     },
   });
@@ -463,6 +481,25 @@ export const CardItem: React.FC<CardItemProps> = ({
           <p className="text-sm leading-5">{card.title}</p>
         </div>
 
+        {card.topic ? (
+          <div className="mt-1.5">
+            <span
+              className="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium"
+              style={{
+                borderColor: card.topic.color || "#64748B",
+                color: card.topic.color || "#64748B",
+                backgroundColor: `${card.topic.color || "#64748B"}14`,
+              }}
+            >
+              <span
+                className="h-1.5 w-1.5 rounded-full"
+                style={{ backgroundColor: card.topic.color || "#64748B" }}
+              />
+              {card.topic.name}
+            </span>
+          </div>
+        ) : null}
+
         {(card.dueAt || (card.checklistTotal ?? 0) > 0 || card.isDone || (card.loggedSeconds || 0) > 0 || card.timerStartedAt) ? (
           <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             {card.isDone ? (
@@ -665,6 +702,38 @@ export const CardItem: React.FC<CardItemProps> = ({
                   ))}
                 </div>
               )}
+            </div>
+
+            <div className="space-y-2">
+              <Label>Chủ đề (Topic - duy nhất 1/card)</Label>
+              <Select
+                value={card.topicId ?? "__none__"}
+                onValueChange={(value) => {
+                  if (isReadOnlyBoard) return;
+                  updateCardMutation.mutate({
+                    topicId: value === "__none__" ? null : value,
+                  });
+                }}
+                disabled={isReadOnlyBoard || updateCardMutation.isPending}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Chọn chủ đề..." />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">Không có chủ đề</SelectItem>
+                  {boardTopics.map((t) => (
+                    <SelectItem key={t.id} value={t.id}>
+                      <span className="inline-flex items-center gap-2">
+                        <span
+                          className="h-2.5 w-2.5 rounded-full"
+                          style={{ backgroundColor: t.color || "#64748B" }}
+                        />
+                        {t.name}
+                      </span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             <CardTimerSection

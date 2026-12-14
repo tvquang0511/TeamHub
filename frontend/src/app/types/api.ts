@@ -86,6 +86,7 @@ export interface BoardDetail extends Board {
   lists: List[];
   members: BoardMember[];
   labels?: Label[];
+  topics?: Topic[];
 }
 
 export interface BoardMember {
@@ -120,6 +121,8 @@ export interface Card {
   checklistTotal?: number;
   checklistDone?: number;
   labels?: Label[];
+  topicId?: string | null;
+  topic?: Topic | null;
   assignees?: User[];
   estimatedHours?: number | null;
   loggedSeconds?: number;
@@ -142,6 +145,14 @@ export interface ReminderJob {
 }
 
 export interface Label {
+  id: string;
+  name: string;
+  color: string;
+  boardId: string;
+  createdAt?: string;
+}
+
+export interface Topic {
   id: string;
   name: string;
   color: string;
@@ -204,6 +215,7 @@ export interface UpdateCardRequest {
   dueDate?: string;
   dueAt?: string | null;
   isDone?: boolean;
+  topicId?: string | null;
 }
 
 export interface AddBoardMemberByEmailRequest {

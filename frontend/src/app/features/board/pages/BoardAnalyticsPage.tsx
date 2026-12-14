@@ -3,7 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, BarChart3, CalendarRange, TrendingUp, Users } from "lucide-react";
 import { format, parseISO } from "date-fns";
-import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, XAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, XAxis, YAxis } from "recharts";
 
 import { boardsApi } from "../../../api/boards.api";
 import { analyticsApi } from "../../../api/analytics.api";
@@ -56,6 +56,7 @@ export const BoardAnalyticsPage: React.FC = () => {
   const { boardId } = useParams<{ boardId: string }>();
   const navigate = useNavigate();
   const [range, setRange] = useState<"7d" | "30d" | "90d" | "1y">("30d");
+  const [topicRange, setTopicRange] = useState<"7d" | "30d" | "90d" | "all">("7d");
 
   const { data: board } = useQuery({
     queryKey: ["board", boardId],
@@ -66,6 +67,12 @@ export const BoardAnalyticsPage: React.FC = () => {
   const analyticsQuery = useQuery({
     queryKey: ["board", boardId, "analytics", range],
     queryFn: () => analyticsApi.getBoardAnalytics(boardId!, { range }),
+    enabled: !!boardId,
+  });
+
+  const topicAnalyticsQuery = useQuery({
+    queryKey: ["board", boardId, "analytics", "topics", topicRange],
+    queryFn: () => analyticsApi.getBoardTopicAnalytics(boardId!, { range: topicRange }),
     enabled: !!boardId,
   });
 
@@ -418,6 +425,155 @@ export const BoardAnalyticsPage: React.FC = () => {
             </Card>
           </>
         )}
+
+        {/* Topic Time Statistics */}
+        <Card className="mt-6">
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-4">
+            <div>
+              <CardTitle className="text-base">Thống kê thời gian theo Chủ đề (Topic)</CardTitle>
+              <div className="text-xs text-muted-foreground">
+                Tổng hợp thời gian đã log trên từng chủ đề của bảng
+              </div>
+            </div>
+            <Select
+              value={topicRange}
+              onValueChange={(v) => setTopicRange(v as "7d" | "30d" | "90d" | "all")}
+            >
+              <SelectTrigger className="w-44 bg-white">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="7d">7 ngày qua (Tuần này)</SelectItem>
+                <SelectItem value="30d">30 ngày qua</SelectItem>
+                <SelectItem value="90d">90 ngày qua</SelectItem>
+                <SelectItem value="all">Tất cả thời gian</SelectItem>
+              </SelectContent>
+            </Select>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            {topicAnalyticsQuery.isLoading ? (
+              <div className="text-sm text-muted-foreground">Đang tải thống kê chủ đề...</div>
+            ) : topicAnalyticsQuery.data ? (
+              <>
+                <div className="grid gap-4 md:grid-cols-3">
+                  <div className="rounded-lg bg-emerald-50/70 p-4 border border-emerald-200/70">
+                    <div className="text-xs text-emerald-700 font-medium">Chủ đề nhiều thời gian nhất</div>
+                    <div className="mt-1 flex items-center gap-2 text-lg font-bold text-emerald-950">
+                      {topicAnalyticsQuery.data.topTopic?.topic ? (
+                        <>
+                          <span
+                            className="h-3 w-3 rounded-full shrink-0"
+                            style={{ backgroundColor: topicAnalyticsQuery.data.topTopic.topic.color || "#10B981" }}
+                          />
+                          <span className="truncate">{topicAnalyticsQuery.data.topTopic.topic.name}</span>
+                        </>
+                      ) : (
+                        <span className="text-sm font-normal text-muted-foreground">Chưa có dữ liệu log</span>
+                      )}
+                    </div>
+                    {topicAnalyticsQuery.data.topTopic ? (
+                      <div className="mt-1 text-xs text-emerald-800">
+                        {topicAnalyticsQuery.data.topTopic.loggedHours}h ({topicAnalyticsQuery.data.topTopic.percentage}%)
+                      </div>
+                    ) : null}
+                  </div>
+                  <div className="rounded-lg bg-slate-50 p-4">
+                    <div className="text-xs text-muted-foreground">Tổng thời gian đã log</div>
+                    <div className="mt-1 text-2xl font-semibold">
+                      {topicAnalyticsQuery.data.totalLoggedHours}h
+                    </div>
+                  </div>
+                  <div className="rounded-lg bg-slate-50 p-4">
+                    <div className="text-xs text-muted-foreground">Tổng số card</div>
+                    <div className="mt-1 text-2xl font-semibold">
+                      {formatNumber(topicAnalyticsQuery.data.totalCards)}
+                    </div>
+                  </div>
+                </div>
+
+                {topicAnalyticsQuery.data.topics.length > 0 ? (
+                  <div className="grid gap-6 lg:grid-cols-2">
+                    <ChartContainer
+                      config={{
+                        loggedHours: { label: "Giờ đã log", color: "#10b981" },
+                      }}
+                      className="h-64 w-full"
+                    >
+                      <BarChart
+                        data={topicAnalyticsQuery.data.topics.map((t) => ({
+                          name: t.topic?.name ?? "Chưa gắn chủ đề",
+                          loggedHours: t.loggedHours,
+                          color: t.topic?.color || "#94A3B8",
+                        }))}
+                        layout="vertical"
+                        margin={{ left: 12, right: 16 }}
+                      >
+                        <CartesianGrid horizontal={false} strokeDasharray="3 3" />
+                        <XAxis type="number" unit="h" tickLine={false} axisLine={false} />
+                        <YAxis
+                          type="category"
+                          dataKey="name"
+                          width={110}
+                          tickLine={false}
+                          axisLine={false}
+                        />
+                        <ChartTooltip content={<ChartTooltipContent />} />
+                        <Bar dataKey="loggedHours" radius={[0, 4, 4, 0]}>
+                          {topicAnalyticsQuery.data.topics.map((t, idx) => (
+                            <Cell key={t.topic?.id ?? `unassigned-${idx}`} fill={t.topic?.color || "#94A3B8"} />
+                          ))}
+                        </Bar>
+                      </BarChart>
+                    </ChartContainer>
+
+                    <div className="overflow-x-auto rounded-lg border">
+                      <table className="w-full text-sm">
+                        <thead className="bg-slate-50 text-xs text-muted-foreground">
+                          <tr>
+                            <th className="px-3 py-2 text-left font-medium">Chủ đề</th>
+                            <th className="px-3 py-2 text-right font-medium">Cards</th>
+                            <th className="px-3 py-2 text-right font-medium">Đã log</th>
+                            <th className="px-3 py-2 text-right font-medium">Tỷ trọng</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y">
+                          {topicAnalyticsQuery.data.topics.map((t, idx) => (
+                            <tr key={t.topic?.id ?? `unassigned-${idx}`}>
+                              <td className="px-3 py-2">
+                                <div className="flex items-center gap-2">
+                                  <span
+                                    className="h-2.5 w-2.5 rounded-full shrink-0"
+                                    style={{ backgroundColor: t.topic?.color || "#94A3B8" }}
+                                  />
+                                  <span className={t.topic ? "font-medium" : "text-muted-foreground italic"}>
+                                    {t.topic?.name ?? "Chưa gắn chủ đề"}
+                                  </span>
+                                </div>
+                              </td>
+                              <td className="px-3 py-2 text-right font-mono">
+                                {t.doneCount}/{t.cardCount}
+                              </td>
+                              <td className="px-3 py-2 text-right font-mono font-medium">
+                                {t.loggedHours}h
+                              </td>
+                              <td className="px-3 py-2 text-right font-mono text-muted-foreground">
+                                {t.percentage}%
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="text-sm text-muted-foreground">
+                    Chưa có chủ đề hoặc dữ liệu thời gian nào trong khoảng này.
+                  </div>
+                )}
+              </>
+            ) : null}
+          </CardContent>
+        </Card>
       </div>
     </div>
   );

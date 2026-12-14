@@ -11,6 +11,8 @@ import { toast } from "sonner";
 import { boardsApi } from "../../../api/boards.api";
 import type { BoardDetail } from "../../../types/api";
 import { BoardLabelsDialog } from "./BoardLabelsDialog";
+import { BoardTopicsDialog } from "./BoardTopicsDialog";
+import { FolderKanban } from "lucide-react";
 
 export type ViewMode = "kanban" | "timeline" | "table";
 
@@ -29,6 +31,7 @@ export const BoardHeader: React.FC<BoardHeaderProps> = ({
   const [isMembersOpen, setIsMembersOpen] = useState(false);
   const [isBackgroundOpen, setIsBackgroundOpen] = useState(false);
   const [isLabelsOpen, setIsLabelsOpen] = useState(false);
+  const [isTopicsOpen, setIsTopicsOpen] = useState(false);
   const [isActivityOpen, setIsActivityOpen] = useState(false);
   const queryClient = useQueryClient();
 
@@ -281,6 +284,23 @@ export const BoardHeader: React.FC<BoardHeaderProps> = ({
             variant="secondary"
             size="sm"
             onClick={() => {
+              if (!canUpdateBoardSettings) {
+                toast.error("Bạn không đủ quyền để quản lý chủ đề");
+                return;
+              }
+              setIsTopicsOpen(true);
+            }}
+            title="Xem/Tạo chủ đề cho board"
+            className={!canUpdateBoardSettings ? "opacity-50" : undefined}
+          >
+            <FolderKanban className="mr-2 h-4 w-4" />
+            Chủ đề
+          </Button>
+
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
               if (!canViewAnalytics) {
                 toast.error("Chỉ OWNER/ADMIN mới xem được thống kê");
                 return;
@@ -345,6 +365,7 @@ export const BoardHeader: React.FC<BoardHeaderProps> = ({
       />
 
       <BoardLabelsDialog boardId={board.id} open={isLabelsOpen} onOpenChange={setIsLabelsOpen} />
+      <BoardTopicsDialog boardId={board.id} open={isTopicsOpen} onOpenChange={setIsTopicsOpen} />
     </div>
   );
 };

@@ -7,6 +7,7 @@ import type {
   ListBoardMessagesResponse,
   Card,
   Label,
+  Topic,
   List,
   CreateBoardRequest,
   AddBoardMemberByEmailRequest,
@@ -36,6 +37,7 @@ type BoardDetailEnvelope = {
   cards: any[];
   members: any[];
   labels: any[];
+  topics?: any[];
   actor?: any;
 };
 
@@ -103,6 +105,8 @@ const mapCard = (c: any): Card => ({
     ? c.checklists.reduce((sum: number, cl: any) => sum + (Array.isArray(cl?.items) ? cl.items.length : 0), 0)
     : 0,
   labels: (c.labels || []).map(mapLabel),
+  topicId: c.topicId ?? c.topic?.id ?? null,
+  topic: c.topic ? mapTopic(c.topic) : null,
   assignees: [],
   createdAt: c.createdAt ?? new Date().toISOString(),
   updatedAt: c.updatedAt ?? new Date().toISOString(),
@@ -114,6 +118,14 @@ const mapLabel = (l: any): Label => ({
   color: l.color ?? "#64748B",
   boardId: l.boardId ?? "",
   createdAt: l.createdAt ?? new Date().toISOString(),
+});
+
+const mapTopic = (t: any): Topic => ({
+  id: t.id,
+  name: t.name,
+  color: t.color ?? "#64748B",
+  boardId: t.boardId ?? "",
+  createdAt: t.createdAt ?? new Date().toISOString(),
 });
 
 const mapBoardMessage = (m: any): BoardMessage => ({
@@ -147,7 +159,7 @@ export const boardsApi = {
   // Get board detail (includes lists, cards, members, labels)
   getDetail: async (id: string): Promise<BoardDetail> => {
     const response = await httpClient.get<BoardDetailEnvelope>(`/boards/${id}/detail`);
-    const { board, lists, cards, members, labels, actor } = response.data;
+    const { board, lists, cards, members, labels, topics, actor } = response.data;
 
     const mappedCards = (cards || []).map(mapCard);
     const cardsByList = new Map<string, Card[]>();
@@ -166,6 +178,7 @@ export const boardsApi = {
       lists: mappedLists.sort((a, b) => a.position - b.position),
       members: (members || []).map(mapMember),
       labels: (labels || []).map(mapLabel),
+      topics: (topics || []).map(mapTopic),
       actor: actor ?? board?.actor,
     };
   },

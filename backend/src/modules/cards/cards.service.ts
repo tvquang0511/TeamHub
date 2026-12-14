@@ -42,6 +42,7 @@ export const updateCardInputSchema = z.object({
   archived: z.boolean().optional(),
   // allow moving card to another list (within same workspace)
   listId: z.string().uuid().optional(),
+  topicId: z.string().uuid().nullable().optional(),
 });
 
 export class CardsService {
@@ -170,6 +171,19 @@ export class CardsService {
       nextBoardId = nextList.board.id;
     }
 
+    let nextTopicId: string | null | undefined = input.topicId;
+    const targetBoardId = nextBoardId ?? existing.list.board.id;
+    if (input.topicId !== undefined && input.topicId !== null) {
+      const topic = await cardsRepo.findTopic(input.topicId);
+      if (!topic) throw new ApiError(404, "TOPIC_NOT_FOUND", "Topic not found");
+      if (topic.boardId !== targetBoardId) {
+        throw new ApiError(400, "TOPIC_INVALID", "Topic does not belong to the same board");
+      }
+    } else if (input.topicId === undefined && nextBoardId && nextBoardId !== existing.list.board.id) {
+      // Topics are board-scoped; clear when moving across boards.
+      nextTopicId = null;
+    }
+
     const archivedAt = input.archived === undefined ? undefined : input.archived ? new Date() : null;
     const dueAt = input.dueAt === undefined ? undefined : input.dueAt === null ? null : new Date(input.dueAt);
 
@@ -188,6 +202,7 @@ export class CardsService {
             : new Prisma.Decimal(input.position),
       archivedAt,
       listId: nextListId,
+      topicId: nextTopicId,
     });
 
     if (nextListId && nextListId !== existing.listId) {

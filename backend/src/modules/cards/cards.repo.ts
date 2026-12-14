@@ -57,6 +57,8 @@ export class CardsRepo {
         dueAt: true,
         isDone: true,
         position: true,
+        topicId: true,
+        topic: { select: { id: true, boardId: true, name: true, color: true, createdAt: true } },
         archivedAt: true,
         createdAt: true,
         updatedAt: true,
@@ -76,6 +78,8 @@ export class CardsRepo {
         dueAt: true,
         isDone: true,
         position: true,
+        topicId: true,
+        topic: { select: { id: true, boardId: true, name: true, color: true, createdAt: true } },
         archivedAt: true,
         createdAt: true,
         updatedAt: true,
@@ -94,6 +98,8 @@ export class CardsRepo {
         dueAt: true,
         isDone: true,
         position: true,
+        topicId: true,
+        topic: { select: { id: true, boardId: true, name: true, color: true, createdAt: true } },
         archivedAt: true,
         createdAt: true,
         updatedAt: true,
@@ -112,6 +118,7 @@ export class CardsRepo {
       position?: Prisma.Decimal | null;
       archivedAt?: Date | null;
       listId?: string;
+      topicId?: string | null;
     },
   ) {
     return (prisma as any).cards.update({
@@ -124,6 +131,7 @@ export class CardsRepo {
         position: data.position ?? undefined,
         archivedAt: data.archivedAt ?? undefined,
         listId: data.listId,
+        topicId: data.topicId === undefined ? undefined : data.topicId,
       },
       select: {
         id: true,
@@ -133,10 +141,19 @@ export class CardsRepo {
         dueAt: true,
         isDone: true,
         position: true,
+        topicId: true,
+        topic: { select: { id: true, boardId: true, name: true, color: true, createdAt: true } },
         archivedAt: true,
         createdAt: true,
         updatedAt: true,
       },
+    });
+  }
+
+  async findTopic(topicId: string) {
+    return (prisma as any).topics.findUnique({
+      where: { id: topicId },
+      select: { id: true, boardId: true, name: true, color: true, createdAt: true },
     });
   }
 

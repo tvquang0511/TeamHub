@@ -239,11 +239,10 @@ const SolidPieView: React.FC<SolidPieViewProps> = ({ items, metric, emptyText })
   }
 
   const unitLabel = metric === "hours" ? "h" : " task";
-  const tooltipLabel = metric === "hours" ? "Thời gian thực" : "Số task đã Done";
 
   return (
-    <div className="grid items-center gap-6 sm:grid-cols-2">
-      <div className="h-80 w-full">
+    <div className="grid items-center gap-4 sm:grid-cols-12">
+      <div className="sm:col-span-7 h-[340px] w-full">
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
             <Pie
@@ -253,7 +252,7 @@ const SolidPieView: React.FC<SolidPieViewProps> = ({ items, metric, emptyText })
               cx="50%"
               cy="50%"
               innerRadius={0}
-              outerRadius={115}
+              outerRadius={132}
               stroke="#FFFFFF"
               strokeWidth={2}
             >
@@ -262,19 +261,19 @@ const SolidPieView: React.FC<SolidPieViewProps> = ({ items, metric, emptyText })
               ))}
             </Pie>
             <Tooltip
-              formatter={(val: any, _name: any, item: any) => [
+              formatter={(val: any, name: any, item: any) => [
                 `${val}${unitLabel} (${item?.payload?.pct ?? 0}%)`,
-                tooltipLabel,
+                item?.payload?.name ?? name,
               ]}
             />
           </PieChart>
         </ResponsiveContainer>
       </div>
-      <div className="space-y-2.5">
+      <div className="sm:col-span-5 space-y-2 max-w-[230px] w-full sm:ml-auto">
         {items.map((item) => (
           <div
             key={item.id}
-            className="flex items-center justify-between gap-2 rounded-lg border bg-slate-50/70 px-3 py-2 text-sm"
+            className="flex items-center justify-between gap-2 rounded-lg border bg-slate-50/70 px-2.5 py-1.5 text-xs"
           >
             <div className="flex items-center gap-2 min-w-0">
               <span
@@ -515,11 +514,10 @@ const WeeklyChartRow: React.FC<WeeklyChartRowProps> = ({
                     key={m.id}
                     type="button"
                     onClick={() => toggleMember(m.id)}
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition ${
-                      checked
-                        ? "border-slate-300 bg-white text-slate-900 shadow-2xs"
-                        : "border-transparent bg-slate-200/70 text-slate-400 line-through"
-                    }`}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition ${checked
+                      ? "border-slate-300 bg-white text-slate-900 shadow-2xs"
+                      : "border-transparent bg-slate-200/70 text-slate-400 line-through"
+                      }`}
                   >
                     <span
                       className="h-2.5 w-2.5 rounded-full shrink-0"
@@ -632,7 +630,7 @@ export const BoardAnalyticsPage: React.FC = () => {
                         dataKey={m.id}
                         name={m.id}
                         stackId="weekly"
-                        barSize={22}
+                        barSize={32}
                         fill={m.color}
                         radius={[2, 2, 0, 0]}
                       />

@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { MessageSquareHeart, Sparkles, X, Heart, ExternalLink, ThumbsUp, Loader2 } from "lucide-react";
+import { MessageSquareHeart, X, Heart, ExternalLink, ThumbsUp, Loader2 } from "lucide-react";
 
 // High-visibility, super cute Embedded Google Form Feedback Widget
 export const FeedbackWidget: React.FC = () => {
@@ -27,25 +27,11 @@ export const FeedbackWidget: React.FC = () => {
             setIsLoadingIframe(true);
           }}
           className="group relative flex items-center gap-2.5 bg-gradient-to-r from-pink-500 via-purple-500 to-indigo-600 hover:from-pink-600 hover:to-indigo-700 text-white font-medium px-4 py-3 rounded-full shadow-xl hover:shadow-2xl hover:shadow-pink-500/25 transition-all duration-300 transform hover:scale-105 active:scale-95 border border-white/20"
-          title="Gửi phản hồi / Góp ý đồ án ✨"
+          title="Gửi phản hồi / Góp ý"
         >
-          <div className="relative">
-            <MessageSquareHeart className="w-5 h-5 transition-transform duration-300 group-hover:rotate-12" />
-            <Sparkles className="w-3 h-3 text-yellow-300 absolute -top-1 -right-1 animate-pulse" />
-          </div>
-          <span className="font-bold text-sm tracking-wide">Góp ý ✨</span>
+          <MessageSquareHeart className="w-5 h-5 transition-transform duration-300 group-hover:rotate-12" />
+          <span className="font-bold text-sm tracking-wide">Góp ý</span>
         </button>
-
-        {/* Pulsing Hint Badge (Nằm bên phải của Nút bấm) */}
-        {!isOpen && (
-          <div className="hidden sm:flex items-center gap-1.5 bg-background/95 backdrop-blur-md px-3 py-1.5 rounded-full border border-pink-500/30 shadow-lg text-xs font-semibold text-foreground animate-bounce shadow-md">
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-pink-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-pink-500"></span>
-            </span>
-            <span>Góp ý đồ án nào! ✨</span>
-          </div>
-        )}
       </div>
 
       {/* Feedback Modal Dialog với Google Form Nhúng Trực Tiếp */}

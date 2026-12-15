@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Play, Square, Clock, Pencil, RotateCcw } from "lucide-react";
+import { Play, Square, Clock, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { cardsApi } from "../../../../api/cards.api";
 import type { Card } from "../../../../types/api";
@@ -196,8 +196,7 @@ export const CardTimerSection: React.FC<CardTimerSectionProps> = ({ card, boardI
           <div className="flex items-center gap-1.5">
             <Popover open={isEditOpen} onOpenChange={openEditPopover}>
               <PopoverTrigger asChild>
-                <Button type="button" size="sm" variant="outline" className="h-7 gap-1 text-xs">
-                  <Pencil className="h-3 w-3" />
+                <Button type="button" size="sm" variant="outline" className="h-8 text-xs">
                   Sửa trực tiếp
                 </Button>
               </PopoverTrigger>

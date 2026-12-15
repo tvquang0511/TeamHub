@@ -1,6 +1,6 @@
 import { useState, type ChangeEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Sparkles, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { cardsApi } from "../../../../api/cards.api";
@@ -121,10 +121,7 @@ export function CardChecklistsSection(props: {
               AI đang phân tích...
             </>
           ) : (
-            <>
-              <Sparkles className="mr-1.5 h-3.5 w-3.5 text-indigo-500" />
-              ✨ AI Breakdown
-            </>
+            "AI Breakdown"
           )}
         </Button>
       </div>
@@ -233,7 +230,7 @@ export function CardChecklistsSection(props: {
                       }}
                       disabled={disabled || createItemMutation.isPending}
                     >
-                      Add
+                      Tạo
                     </Button>
                   </div>
                 </div>

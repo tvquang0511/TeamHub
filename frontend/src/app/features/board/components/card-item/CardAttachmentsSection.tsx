@@ -50,7 +50,7 @@ export function CardAttachmentsSection(props: {
             onClick={() => setAttachmentsOpen(true)}
             disabled={disabled}
           >
-            Add
+            Tạo
           </Button>
         </div>
 

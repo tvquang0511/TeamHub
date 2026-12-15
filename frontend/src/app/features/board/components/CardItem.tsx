@@ -43,6 +43,14 @@ type CardDnDItem = {
   listId: string;
 };
 
+const toLocalDateTimeInput = (iso?: string | null): string => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
 const getContrastTextColor = (hex?: string | null): "#FFFFFF" | "#0F172A" => {
   if (!hex) return "#0F172A";
   const cleaned = hex.replace("#", "").trim();
@@ -81,7 +89,7 @@ export const CardItem: React.FC<CardItemProps> = ({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [title, setTitle] = useState(card.title);
   const [description, setDescription] = useState(card.description || "");
-  const [dueAtInput, setDueAtInput] = useState<string>(card.dueAt ? card.dueAt.slice(0, 16) : "");
+  const [dueAtInput, setDueAtInput] = useState<string>(toLocalDateTimeInput(card.dueAt));
   const [remindAtInput, setRemindAtInput] = useState<string>("");
   const [commentDraft, setCommentDraft] = useState("");
   const [activePane, setActivePane] = useState<"main" | "comments">("main");
@@ -269,7 +277,7 @@ export const CardItem: React.FC<CardItemProps> = ({
       });
 
       queryClient.setQueryData<BoardDetail>(key, { ...current, lists });
-      setDueAtInput(updated.dueAt ? updated.dueAt.slice(0, 16) : "");
+      setDueAtInput(toLocalDateTimeInput(updated.dueAt));
     },
     onError: (error: unknown) => {
       toast.error(getToastErrorMessage(error, "Không thể cập nhật ngày đến hạn"));
@@ -290,7 +298,7 @@ export const CardItem: React.FC<CardItemProps> = ({
   // Initialize reminder input when modal opens or when backend returns reminders.
   useEffect(() => {
     if (!isModalOpen) return;
-    setRemindAtInput(activeReminder?.remindAt ? activeReminder.remindAt.slice(0, 16) : "");
+    setRemindAtInput(toLocalDateTimeInput(activeReminder?.remindAt));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isModalOpen, activeReminder?.id]);
 
@@ -319,7 +327,7 @@ export const CardItem: React.FC<CardItemProps> = ({
 
     const t = setTimeout(() => {
       const next = dueAtInput?.trim() ? new Date(dueAtInput).toISOString() : null;
-      const current = card.dueAt ? card.dueAt.slice(0, 16) : "";
+      const current = toLocalDateTimeInput(card.dueAt);
       if ((dueAtInput ?? "") === current) return;
       setDueDateMutation.mutate(next);
     }, 500);
@@ -344,7 +352,7 @@ export const CardItem: React.FC<CardItemProps> = ({
     if (isReadOnlyBoard) return;
 
     const t = setTimeout(async () => {
-      const current = activeReminder?.remindAt ? activeReminder.remindAt.slice(0, 16) : "";
+      const current = toLocalDateTimeInput(activeReminder?.remindAt);
       if ((remindAtInput ?? "") === current) return;
 
       // Clear => cancel existing pending reminders
@@ -575,7 +583,7 @@ export const CardItem: React.FC<CardItemProps> = ({
       >
         <DialogContent className={activePane === "comments" ? "sm:max-w-5xl" : "sm:max-w-2xl"}>
           <div className="flex max-h-[85vh] flex-col">
-            <DialogHeader className="shrink-0">
+            <DialogHeader className="shrink-0 pb-3">
               <DialogTitle>Chi tiết</DialogTitle>
               <DialogDescription className="sr-only">Chi tiết thẻ công việc</DialogDescription>
             </DialogHeader>
@@ -738,7 +746,7 @@ export const CardItem: React.FC<CardItemProps> = ({
             </div>
 
             <div className="space-y-2">
-              <Label>Chủ đề (Topic - duy nhất 1/card)</Label>
+              <Label>Chủ đề</Label>
               <Select
                 value={card.topicId ?? "__none__"}
                 onValueChange={(value) => {
@@ -901,8 +909,7 @@ export const CardItem: React.FC<CardItemProps> = ({
                 <div className="flex gap-2">
                   <Button
                     type="button"
-                    size="sm"
-                    variant={card.isDone ? "secondary" : "outline"}
+                    variant={card.isDone ? "default" : "outline"}
                     onClick={() => {
                       if (isReadOnlyBoard) {
                         toast.error("Bạn không đủ quyền để cập nhật card");
@@ -911,10 +918,10 @@ export const CardItem: React.FC<CardItemProps> = ({
                       setDoneMutation.mutate(!card.isDone);
                     }}
                     disabled={setDoneMutation.isPending}
-                    className={isReadOnlyBoard ? "opacity-50" : undefined}
+                    className={`${card.isDone ? "bg-emerald-600 text-white hover:bg-emerald-700" : ""} ${isReadOnlyBoard ? "opacity-50" : ""}`}
                     title="Hoàn thành"
                   >
-                    <Check className="h-4 w-4" />
+                    Done
                   </Button>
                   <Button variant="outline" onClick={() => setIsModalOpen(false)}>
                     Huỷ

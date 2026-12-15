@@ -269,7 +269,7 @@ const SolidPieView: React.FC<SolidPieViewProps> = ({ items, metric, emptyText })
           </PieChart>
         </ResponsiveContainer>
       </div>
-      <div className="sm:col-span-5 space-y-2 max-w-[230px] w-full sm:ml-auto">
+      <div className="sm:col-span-5 space-y-2 max-w-[230px] w-full sm:-ml-2">
         {items.map((item) => (
           <div
             key={item.id}

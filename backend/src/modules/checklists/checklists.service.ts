@@ -2,6 +2,7 @@ import { z } from "zod";
 import { Prisma } from "@prisma/client";
 
 import { ApiError } from "../../common/errors/ApiError";
+import prisma from "../../infrastructure/database/prisma";
 import { boardsRepo } from "../boards/boards.repo";
 import { cardsRepo } from "../cards/cards.repo";
 import { checklistsRepo } from "./checklists.repo";
@@ -65,22 +66,10 @@ export class ChecklistsService {
   }
 
   async updateChecklist(userId: string, checklistId: string, input: unknown) {
-    // Permission: infer cardId via checklist
-    const existing = await (checklistsRepo as any).listByCard; // no-op to keep service simple
-    void existing;
-
     const data = updateChecklistInputSchema.parse(input);
-
-    // We need checklist to assert permissions
-    const checklist = await (checklistsRepo as any).findChecklist?.(checklistId);
-    if (!checklist) {
-      // fallback: fetch via prisma directly (repo doesn't expose helper)
-      const row = await (require("../../db/prisma").default as any).checklists.findUnique({ where: { id: checklistId } });
-      if (!row) throw new ApiError(404, "CHECKLIST_NOT_FOUND", "Checklist not found");
-      await this.assertCanWriteCard(userId, row.cardId);
-    } else {
-      await this.assertCanWriteCard(userId, checklist.cardId);
-    }
+    const row = await prisma.checklists.findUnique({ where: { id: checklistId } });
+    if (!row) throw new ApiError(404, "CHECKLIST_NOT_FOUND", "Checklist not found");
+    await this.assertCanWriteCard(userId, row.cardId);
 
     const updated = await checklistsRepo.updateChecklist(checklistId, {
       title: data.title,
@@ -89,7 +78,7 @@ export class ChecklistsService {
   }
 
   async deleteChecklist(userId: string, checklistId: string) {
-    const row = await (require("../../db/prisma").default as any).checklists.findUnique({ where: { id: checklistId } });
+    const row = await prisma.checklists.findUnique({ where: { id: checklistId } });
     if (!row) throw new ApiError(404, "CHECKLIST_NOT_FOUND", "Checklist not found");
     await this.assertCanWriteCard(userId, row.cardId);
 
@@ -98,13 +87,13 @@ export class ChecklistsService {
   }
 
   async createItem(userId: string, checklistId: string, input: unknown) {
-    const row = await (require("../../db/prisma").default as any).checklists.findUnique({ where: { id: checklistId } });
+    const row = await prisma.checklists.findUnique({ where: { id: checklistId } });
     if (!row) throw new ApiError(404, "CHECKLIST_NOT_FOUND", "Checklist not found");
     await this.assertCanWriteCard(userId, row.cardId);
 
     const data = createItemInputSchema.parse(input);
 
-    const items = await (require("../../db/prisma").default as any).checklist_items.findMany({
+    const items = await prisma.checklist_items.findMany({
       where: { checklistId },
       orderBy: [{ position: "asc" }, { createdAt: "asc" }],
       select: { position: true },
@@ -117,10 +106,10 @@ export class ChecklistsService {
   }
 
   async updateItem(userId: string, itemId: string, input: unknown) {
-    const item = await (require("../../db/prisma").default as any).checklist_items.findUnique({ where: { id: itemId } });
+    const item = await prisma.checklist_items.findUnique({ where: { id: itemId } });
     if (!item) throw new ApiError(404, "CHECKLIST_ITEM_NOT_FOUND", "Checklist item not found");
 
-    const checklist = await (require("../../db/prisma").default as any).checklists.findUnique({ where: { id: item.checklistId } });
+    const checklist = await prisma.checklists.findUnique({ where: { id: item.checklistId } });
     if (!checklist) throw new ApiError(404, "CHECKLIST_NOT_FOUND", "Checklist not found");
     await this.assertCanWriteCard(userId, checklist.cardId);
 
@@ -133,10 +122,10 @@ export class ChecklistsService {
   }
 
   async deleteItem(userId: string, itemId: string) {
-    const item = await (require("../../db/prisma").default as any).checklist_items.findUnique({ where: { id: itemId } });
+    const item = await prisma.checklist_items.findUnique({ where: { id: itemId } });
     if (!item) throw new ApiError(404, "CHECKLIST_ITEM_NOT_FOUND", "Checklist item not found");
 
-    const checklist = await (require("../../db/prisma").default as any).checklists.findUnique({ where: { id: item.checklistId } });
+    const checklist = await prisma.checklists.findUnique({ where: { id: item.checklistId } });
     if (!checklist) throw new ApiError(404, "CHECKLIST_NOT_FOUND", "Checklist not found");
     await this.assertCanWriteCard(userId, checklist.cardId);
 

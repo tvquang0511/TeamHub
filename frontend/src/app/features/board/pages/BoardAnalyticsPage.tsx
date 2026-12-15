@@ -8,6 +8,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Info,
+  SlidersHorizontal,
   Users,
 } from "lucide-react";
 import { addDays, format, startOfWeek } from "date-fns";
@@ -51,15 +52,18 @@ const getMonday = (date: Date) => startOfWeek(date, { weekStartsOn: 1 });
 const toYmdLocal = (date: Date) => format(date, "yyyy-MM-dd");
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
+type MetricMode = "hours" | "tasks";
 type MemberEntry = { id: string; name: string; color: string };
+type PieItem = { id: string; name: string; color: string; value: number; pct: number };
 
 type ComputedWeeklyStats = {
   activeMembers: MemberEntry[];
   dailyHoursRows: Array<Record<string, any>>;
   dailyTasksRows: Array<Record<string, any>>;
-  hoursPie: Array<{ id: string; name: string; color: string; value: number; pct: number }>;
-  tasksPie: Array<{ id: string; name: string; color: string; value: number; pct: number }>;
-  topicRows: Array<{ id: string | null; name: string; color: string; hours: number; tasks: number; pct: number }>;
+  hoursPie: PieItem[];
+  tasksPie: PieItem[];
+  topicHoursPie: PieItem[];
+  topicTasksPie: PieItem[];
   totalHours: number;
   totalDoneCards: number;
 };
@@ -103,7 +107,7 @@ function computeWeeklyStats(
 
   const topicBuckets = new Map<
     string,
-    { id: string | null; name: string; color: string; hours: number; tasks: number }
+    { id: string; name: string; color: string; hours: number; tasks: number }
   >();
   for (const t of boardTopics) {
     topicBuckets.set(t.id, {
@@ -147,7 +151,7 @@ function computeWeeklyStats(
     let tBucket = topicBuckets.get(topicKey);
     if (!tBucket) {
       tBucket = {
-        id: null,
+        id: "__no_topic__",
         name: "Chưa gắn chủ đề",
         color: "#94A3B8",
         hours: 0,
@@ -162,7 +166,7 @@ function computeWeeklyStats(
   const totalMemberHours = Array.from(memberHoursMap.values()).reduce((s, v) => s + v, 0);
   const totalMemberTasks = Array.from(memberTasksMap.values()).reduce((s, v) => s + v, 0);
 
-  const hoursPie = activeMembers
+  const hoursPie: PieItem[] = activeMembers
     .map((m) => {
       const value = round2(memberHoursMap.get(m.id) ?? 0);
       const pct = totalMemberHours > 0 ? round2((value / totalMemberHours) * 100) : 0;
@@ -171,7 +175,7 @@ function computeWeeklyStats(
     .filter((x) => x.value > 0)
     .sort((a, b) => b.value - a.value);
 
-  const tasksPie = activeMembers
+  const tasksPie: PieItem[] = activeMembers
     .map((m) => {
       const value = memberTasksMap.get(m.id) ?? 0;
       const pct = totalMemberTasks > 0 ? round2((value / totalMemberTasks) * 100) : 0;
@@ -180,14 +184,31 @@ function computeWeeklyStats(
     .filter((x) => x.value > 0)
     .sort((a, b) => b.value - a.value);
 
-  const topicRows = Array.from(topicBuckets.values())
+  const topicValues = Array.from(topicBuckets.values());
+  const totalTopicHours = topicValues.reduce((s, t) => s + t.hours, 0);
+  const totalTopicTasks = topicValues.reduce((s, t) => s + t.tasks, 0);
+
+  const topicHoursPie: PieItem[] = topicValues
     .map((t) => ({
-      ...t,
-      hours: round2(t.hours),
-      pct: totalHours > 0 ? round2((t.hours / totalHours) * 100) : 0,
+      id: t.id,
+      name: t.name,
+      color: t.color,
+      value: round2(t.hours),
+      pct: totalTopicHours > 0 ? round2((t.hours / totalTopicHours) * 100) : 0,
     }))
-    .filter((t) => t.hours > 0 || t.tasks > 0 || t.id !== null)
-    .sort((a, b) => b.hours - a.hours || b.tasks - a.tasks);
+    .filter((x) => x.value > 0)
+    .sort((a, b) => b.value - a.value);
+
+  const topicTasksPie: PieItem[] = topicValues
+    .map((t) => ({
+      id: t.id,
+      name: t.name,
+      color: t.color,
+      value: t.tasks,
+      pct: totalTopicTasks > 0 ? round2((t.tasks / totalTopicTasks) * 100) : 0,
+    }))
+    .filter((x) => x.value > 0)
+    .sort((a, b) => b.value - a.value);
 
   return {
     activeMembers,
@@ -195,18 +216,93 @@ function computeWeeklyStats(
     dailyTasksRows,
     hoursPie,
     tasksPie,
-    topicRows,
+    topicHoursPie,
+    topicTasksPie,
     totalHours: round2(totalHours),
     totalDoneCards,
   };
 }
 
+interface SolidPieViewProps {
+  items: PieItem[];
+  metric: MetricMode;
+  emptyText: string;
+}
+
+const SolidPieView: React.FC<SolidPieViewProps> = ({ items, metric, emptyText }) => {
+  if (items.length === 0) {
+    return (
+      <div className="flex h-80 items-center justify-center text-sm text-muted-foreground">
+        {emptyText}
+      </div>
+    );
+  }
+
+  const unitLabel = metric === "hours" ? "h" : " task";
+  const tooltipLabel = metric === "hours" ? "Thời gian thực" : "Số task đã Done";
+
+  return (
+    <div className="grid items-center gap-6 sm:grid-cols-2">
+      <div className="h-80 w-full">
+        <ResponsiveContainer width="100%" height="100%">
+          <PieChart>
+            <Pie
+              data={items}
+              dataKey="value"
+              nameKey="name"
+              cx="50%"
+              cy="50%"
+              innerRadius={0}
+              outerRadius={115}
+              stroke="#FFFFFF"
+              strokeWidth={2}
+            >
+              {items.map((entry) => (
+                <Cell key={entry.id} fill={entry.color} />
+              ))}
+            </Pie>
+            <Tooltip
+              formatter={(val: any, _name: any, item: any) => [
+                `${val}${unitLabel} (${item?.payload?.pct ?? 0}%)`,
+                tooltipLabel,
+              ]}
+            />
+          </PieChart>
+        </ResponsiveContainer>
+      </div>
+      <div className="space-y-2.5">
+        {items.map((item) => (
+          <div
+            key={item.id}
+            className="flex items-center justify-between gap-2 rounded-lg border bg-slate-50/70 px-3 py-2 text-sm"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <span
+                className="h-3 w-3 rounded-full shrink-0"
+                style={{ backgroundColor: item.color }}
+              />
+              <span className="truncate font-medium">{item.name}</span>
+            </div>
+            <div className="shrink-0 font-mono text-xs text-slate-800">
+              <span className="font-semibold">
+                {item.value}
+                {unitLabel}
+              </span>{" "}
+              <span className="text-muted-foreground">({item.pct}%)</span>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
 interface WeeklyChartRowProps {
   boardId: string;
   currentUserId?: string;
-  title: string;
-  subtitle: string;
-  renderChart: (stats: ComputedWeeklyStats) => React.ReactNode;
+  title: (metric: MetricMode) => string;
+  subtitle: (metric: MetricMode) => string;
+  renderChart: (stats: ComputedWeeklyStats, metric: MetricMode) => React.ReactNode;
 }
 
 const WeeklyChartRow: React.FC<WeeklyChartRowProps> = ({
@@ -219,12 +315,12 @@ const WeeklyChartRow: React.FC<WeeklyChartRowProps> = ({
   const currentMonday = useMemo(() => getMonday(new Date()), []);
   const [weekMonday, setWeekMonday] = useState<Date>(() => currentMonday);
   const [selectedMemberIds, setSelectedMemberIds] = useState<string[] | null>(null);
+  const [metric, setMetric] = useState<MetricMode>("hours");
 
   const weekStartStr = toYmdLocal(weekMonday);
   const weekSunday = useMemo(() => addDays(weekMonday, 6), [weekMonday]);
   const isCurrentWeek = weekStartStr === toYmdLocal(currentMonday);
 
-  // React Query deduplicates calls across rows when they share the same weekStartStr
   const weeklyQuery = useQuery({
     queryKey: ["board", boardId, "analytics", "weekly", weekStartStr],
     queryFn: () => analyticsApi.getBoardWeeklyAnalytics(boardId, { weekStart: weekStartStr }),
@@ -288,26 +384,55 @@ const WeeklyChartRow: React.FC<WeeklyChartRowProps> = ({
         {/* Left: Chart area */}
         <div className="lg:col-span-8 p-6">
           <CardHeader className="p-0 pb-4">
-            <CardTitle className="text-base">{title}</CardTitle>
-            <div className="text-xs text-muted-foreground">{subtitle}</div>
+            <CardTitle className="text-base">{title(metric)}</CardTitle>
+            <div className="text-xs text-muted-foreground">{subtitle(metric)}</div>
           </CardHeader>
           <CardContent className="p-0">
             {weeklyQuery.isLoading ? (
-              <div className="flex h-72 items-center justify-center text-sm text-muted-foreground">
+              <div className="flex h-80 items-center justify-center text-sm text-muted-foreground">
                 Đang tải dữ liệu...
               </div>
             ) : weeklyQuery.isError ? (
-              <div className="flex h-72 items-center justify-center text-sm text-red-600">
+              <div className="flex h-80 items-center justify-center text-sm text-red-600">
                 Không thể tải dữ liệu biểu đồ.
               </div>
             ) : (
-              renderChart(stats)
+              renderChart(stats, metric)
             )}
           </CardContent>
         </div>
 
         {/* Right: Per-chart Settings Panel */}
         <div className="lg:col-span-4 border-t lg:border-t-0 lg:border-l bg-slate-50/70 p-5 space-y-5">
+          {/* Metric toggle (Hours / Tasks) */}
+          <div className="space-y-2">
+            <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-600">
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              <span>Hiển thị theo</span>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <Button
+                type="button"
+                size="sm"
+                variant={metric === "hours" ? "default" : "outline"}
+                className="h-8 text-xs"
+                onClick={() => setMetric("hours")}
+              >
+                Theo Giờ
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={metric === "tasks" ? "default" : "outline"}
+                className="h-8 text-xs"
+                onClick={() => setMetric("tasks")}
+              >
+                Theo Task
+              </Button>
+            </div>
+          </div>
+
+          {/* Week selector */}
           <div className="space-y-2.5">
             <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-600">
               <CalendarRange className="h-3.5 w-3.5" />
@@ -352,6 +477,7 @@ const WeeklyChartRow: React.FC<WeeklyChartRowProps> = ({
             ) : null}
           </div>
 
+          {/* Member selector */}
           <div className="space-y-2.5">
             <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-600">
               <Users className="h-3.5 w-3.5" />
@@ -363,7 +489,7 @@ const WeeklyChartRow: React.FC<WeeklyChartRowProps> = ({
                 type="button"
                 size="sm"
                 variant={isAllSelected ? "default" : "outline"}
-                className="h-7 text-xs bg-white data-[variant=default]:bg-primary"
+                className="h-7 text-xs"
                 onClick={() => setSelectedMemberIds(null)}
               >
                 Tất cả
@@ -449,7 +575,7 @@ export const BoardAnalyticsPage: React.FC = () => {
                 Thống kê tuần — {board?.name ?? "Board"}
               </h1>
               <p className="text-xs text-muted-foreground">
-                Mỗi biểu đồ có bộ lọc tuần và thành viên riêng ở cột bên phải
+                Mỗi biểu đồ có bộ lọc đơn vị (Giờ/Task), tuần và thành viên riêng ở cột bên phải
               </p>
             </div>
           </div>
@@ -464,257 +590,108 @@ export const BoardAnalyticsPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Row 1: Bar Chart — Actual Hours per Day */}
+        {/* Row 1: Combined Weekly Bar Chart (Hours or Tasks) */}
         <WeeklyChartRow
           boardId={boardId}
           currentUserId={currentUser?.id}
-          title="1. Tổng thời gian thực theo ngày trong tuần (giờ)"
-          subtitle="Các task đã bấm Done (T2 → CN) — mỗi màu là một thành viên"
-          renderChart={(stats) => (
-            <div className="h-72 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={stats.dailyHoursRows} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                  <XAxis dataKey="day" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
-                  <YAxis unit="h" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
-                  <Tooltip
-                    formatter={(value: any, name: any) => {
-                      const member = stats.activeMembers.find((m) => m.id === name);
-                      return [`${value}h`, member?.name ?? name];
-                    }}
-                  />
-                  {stats.activeMembers.map((m) => (
-                    <Bar
-                      key={m.id}
-                      dataKey={m.id}
-                      name={m.id}
-                      stackId="hours"
-                      fill={m.color}
-                      radius={[2, 2, 0, 0]}
-                    />
-                  ))}
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-        />
-
-        {/* Row 2: Bar Chart — Done Tasks per Day */}
-        <WeeklyChartRow
-          boardId={boardId}
-          currentUserId={currentUser?.id}
-          title="2. Tổng số task đã Done theo ngày trong tuần"
-          subtitle="Ghi nhận theo thời điểm bấm Done (T2 → CN) — mỗi màu là một thành viên"
-          renderChart={(stats) => (
-            <div className="h-72 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={stats.dailyTasksRows} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                  <XAxis dataKey="day" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
-                  <Tooltip
-                    formatter={(value: any, name: any) => {
-                      const member = stats.activeMembers.find((m) => m.id === name);
-                      return [`${value} task`, member?.name ?? name];
-                    }}
-                  />
-                  {stats.activeMembers.map((m) => (
-                    <Bar
-                      key={m.id}
-                      dataKey={m.id}
-                      name={m.id}
-                      stackId="tasks"
-                      fill={m.color}
-                      radius={[2, 2, 0, 0]}
-                    />
-                  ))}
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-        />
-
-        {/* Row 3: Pie Chart — % Contribution by Actual Hours */}
-        <WeeklyChartRow
-          boardId={boardId}
-          currentUserId={currentUser?.id}
-          title="3. Phần trăm đóng góp theo Giờ thực trong tuần"
-          subtitle="Tỷ trọng thời gian thực các thẻ đã bấm Done theo từng thành viên"
-          renderChart={(stats) =>
-            stats.hoursPie.length === 0 ? (
-              <div className="flex h-64 items-center justify-center text-sm text-muted-foreground">
-                Chưa có giờ thực nào được log cho thẻ Done trong tuần này.
-              </div>
-            ) : (
-              <div className="grid items-center gap-6 sm:grid-cols-2">
-                <div className="h-64 w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie
-                        data={stats.hoursPie}
-                        dataKey="value"
-                        nameKey="name"
-                        innerRadius={52}
-                        outerRadius={90}
-                        paddingAngle={2}
-                      >
-                        {stats.hoursPie.map((entry) => (
-                          <Cell key={entry.id} fill={entry.color} />
-                        ))}
-                      </Pie>
-                      <Tooltip formatter={(val: any) => [`${val}h`, "Thời gian thực"]} />
-                    </PieChart>
-                  </ResponsiveContainer>
-                </div>
-                <div className="space-y-2.5">
-                  {stats.hoursPie.map((item) => (
-                    <div key={item.id} className="flex items-center justify-between gap-2 text-sm">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span
-                          className="h-3 w-3 rounded-full shrink-0"
-                          style={{ backgroundColor: item.color }}
-                        />
-                        <span className="truncate font-medium">{item.name}</span>
-                      </div>
-                      <div className="shrink-0 font-mono text-xs text-slate-700">
-                        {item.value}h <span className="text-muted-foreground">({item.pct}%)</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )
+          title={(metric) =>
+            metric === "hours"
+              ? "1. Tổng thời gian thực theo ngày trong tuần (giờ)"
+              : "1. Tổng số task đã Done theo ngày trong tuần"
           }
-        />
-
-        {/* Row 4: Pie Chart — % Contribution by Done Tasks */}
-        <WeeklyChartRow
-          boardId={boardId}
-          currentUserId={currentUser?.id}
-          title="4. Phần trăm đóng góp theo Số Task trong tuần"
-          subtitle="Tỷ trọng số thẻ đã bấm Done theo từng thành viên"
-          renderChart={(stats) =>
-            stats.tasksPie.length === 0 ? (
-              <div className="flex h-64 items-center justify-center text-sm text-muted-foreground">
-                Chưa có task nào được bấm Done trong tuần này.
-              </div>
-            ) : (
-              <div className="grid items-center gap-6 sm:grid-cols-2">
-                <div className="h-64 w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie
-                        data={stats.tasksPie}
-                        dataKey="value"
-                        nameKey="name"
-                        innerRadius={52}
-                        outerRadius={90}
-                        paddingAngle={2}
-                      >
-                        {stats.tasksPie.map((entry) => (
-                          <Cell key={entry.id} fill={entry.color} />
-                        ))}
-                      </Pie>
-                      <Tooltip formatter={(val: any) => [`${val} task`, "Đã Done"]} />
-                    </PieChart>
-                  </ResponsiveContainer>
-                </div>
-                <div className="space-y-2.5">
-                  {stats.tasksPie.map((item) => (
-                    <div key={item.id} className="flex items-center justify-between gap-2 text-sm">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span
-                          className="h-3 w-3 rounded-full shrink-0"
-                          style={{ backgroundColor: item.color }}
-                        />
-                        <span className="truncate font-medium">{item.name}</span>
-                      </div>
-                      <div className="shrink-0 font-mono text-xs text-slate-700">
-                        {item.value} task <span className="text-muted-foreground">({item.pct}%)</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )
+          subtitle={(metric) =>
+            metric === "hours"
+              ? "7 ngày trong tuần (T2 → CN) — mỗi màu là một thành viên"
+              : "Ghi nhận theo thời điểm bấm Done (T2 → CN) — mỗi màu là một thành viên"
           }
-        />
-
-        {/* Row 5: Topic Breakdown in Week */}
-        <WeeklyChartRow
-          boardId={boardId}
-          currentUserId={currentUser?.id}
-          title="5. Thời gian thực theo Chủ đề (Topic) trong tuần"
-          subtitle="Xem chủ đề nào tốn nhiều thời gian thực nhất trong tuần"
-          renderChart={(stats) =>
-            stats.topicRows.length === 0 ? (
-              <div className="flex h-64 items-center justify-center text-sm text-muted-foreground">
-                Chưa có chủ đề hoặc dữ liệu thẻ Done trong tuần này.
-              </div>
-            ) : (
-              <div className="space-y-4">
-                <div className="h-56 w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart
-                      data={stats.topicRows}
-                      layout="vertical"
-                      margin={{ left: 8, right: 16, top: 4, bottom: 4 }}
-                    >
-                      <CartesianGrid horizontal={false} strokeDasharray="3 3" />
-                      <XAxis type="number" unit="h" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
-                      <YAxis
-                        type="category"
-                        dataKey="name"
-                        width={110}
-                        tick={{ fontSize: 11 }}
-                        tickLine={false}
-                        axisLine={false}
+          renderChart={(stats, metric) => {
+            const isHours = metric === "hours";
+            const data = isHours ? stats.dailyHoursRows : stats.dailyTasksRows;
+            return (
+              <div className="h-96 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={data} margin={{ top: 12, right: 12, left: -12, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                    <XAxis dataKey="day" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
+                    <YAxis
+                      unit={isHours ? "h" : undefined}
+                      allowDecimals={isHours}
+                      tick={{ fontSize: 11 }}
+                      tickLine={false}
+                      axisLine={false}
+                    />
+                    <Tooltip
+                      formatter={(value: any, name: any) => {
+                        const member = stats.activeMembers.find((m) => m.id === name);
+                        return [isHours ? `${value}h` : `${value} task`, member?.name ?? name];
+                      }}
+                    />
+                    {stats.activeMembers.map((m) => (
+                      <Bar
+                        key={m.id}
+                        dataKey={m.id}
+                        name={m.id}
+                        stackId="weekly"
+                        barSize={22}
+                        fill={m.color}
+                        radius={[2, 2, 0, 0]}
                       />
-                      <Tooltip formatter={(val: any) => [`${val}h`, "Thời gian thực"]} />
-                      <Bar dataKey="hours" radius={[0, 4, 4, 0]}>
-                        {stats.topicRows.map((t, idx) => (
-                          <Cell key={t.id ?? `none-${idx}`} fill={t.color} />
-                        ))}
-                      </Bar>
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-
-                <div className="overflow-x-auto rounded-lg border">
-                  <table className="w-full text-sm">
-                    <thead className="bg-slate-50 text-xs text-muted-foreground">
-                      <tr>
-                        <th className="px-3 py-2 text-left font-medium">Chủ đề</th>
-                        <th className="px-3 py-2 text-right font-medium">Task Done</th>
-                        <th className="px-3 py-2 text-right font-medium">Giờ thực</th>
-                        <th className="px-3 py-2 text-right font-medium">Tỷ trọng</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y">
-                      {stats.topicRows.map((t, idx) => (
-                        <tr key={t.id ?? `none-${idx}`}>
-                          <td className="px-3 py-2">
-                            <div className="flex items-center gap-2">
-                              <span
-                                className="h-2.5 w-2.5 rounded-full shrink-0"
-                                style={{ backgroundColor: t.color }}
-                              />
-                              <span className={t.id ? "font-medium" : "text-muted-foreground italic"}>
-                                {t.name}
-                              </span>
-                            </div>
-                          </td>
-                          <td className="px-3 py-2 text-right font-mono">{t.tasks}</td>
-                          <td className="px-3 py-2 text-right font-mono font-medium">{t.hours}h</td>
-                          <td className="px-3 py-2 text-right font-mono text-muted-foreground">{t.pct}%</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                    ))}
+                  </BarChart>
+                </ResponsiveContainer>
               </div>
-            )
+            );
+          }}
+        />
+
+        {/* Row 2: Combined Member Contribution Solid Pie Chart (Hours or Tasks) */}
+        <WeeklyChartRow
+          boardId={boardId}
+          currentUserId={currentUser?.id}
+          title={(metric) =>
+            metric === "hours"
+              ? "2. Phần trăm đóng góp theo thành viên (Giờ thực)"
+              : "2. Phần trăm đóng góp theo thành viên (Số Task)"
           }
+          subtitle={(metric) =>
+            metric === "hours"
+              ? "Tỷ trọng thời gian thực các thẻ đã bấm Done trong tuần"
+              : "Tỷ trọng số thẻ đã bấm Done trong tuần theo từng thành viên"
+          }
+          renderChart={(stats, metric) => (
+            <SolidPieView
+              items={metric === "hours" ? stats.hoursPie : stats.tasksPie}
+              metric={metric}
+              emptyText={
+                metric === "hours"
+                  ? "Chưa có giờ thực nào được log cho thẻ Done trong tuần này."
+                  : "Chưa có task nào được bấm Done trong tuần này."
+              }
+            />
+          )}
+        />
+
+        {/* Row 3: Topic Contribution Solid Pie Chart (Hours or Tasks) */}
+        <WeeklyChartRow
+          boardId={boardId}
+          currentUserId={currentUser?.id}
+          title={(metric) =>
+            metric === "hours"
+              ? "3. Tỷ trọng theo Chủ đề trong tuần (Giờ thực)"
+              : "3. Tỷ trọng theo Chủ đề trong tuần (Số Task)"
+          }
+          subtitle={(metric) =>
+            metric === "hours"
+              ? "Xem chủ đề nào chiếm bao nhiêu phần trăm thời gian thực trong tuần"
+              : "Xem chủ đề nào chiếm bao nhiêu phần trăm số task đã Done trong tuần"
+          }
+          renderChart={(stats, metric) => (
+            <SolidPieView
+              items={metric === "hours" ? stats.topicHoursPie : stats.topicTasksPie}
+              metric={metric}
+              emptyText="Chưa có dữ liệu chủ đề cho thẻ Done trong tuần này."
+            />
+          )}
         />
       </div>
     </div>

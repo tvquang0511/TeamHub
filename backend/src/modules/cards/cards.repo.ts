@@ -9,6 +9,7 @@ export type CreateCardData = {
   dueAt?: Date | null;
   isDone?: boolean;
   position: Prisma.Decimal;
+  sprintId?: string | null;
 };
 
 export class CardsRepo {
@@ -48,6 +49,7 @@ export class CardsRepo {
         dueAt: data.dueAt ?? null,
         isDone: data.isDone ?? false,
         position: data.position,
+        sprintId: data.sprintId ?? null,
       },
       select: {
         id: true,
@@ -63,6 +65,7 @@ export class CardsRepo {
         timerStartedAt: true,
         timerStartedBy: true,
         topicId: true,
+        sprintId: true,
         topic: { select: { id: true, boardId: true, name: true, color: true, createdAt: true } },
         archivedAt: true,
         createdAt: true,
@@ -89,6 +92,7 @@ export class CardsRepo {
         timerStartedAt: true,
         timerStartedBy: true,
         topicId: true,
+        sprintId: true,
         topic: { select: { id: true, boardId: true, name: true, color: true, createdAt: true } },
         archivedAt: true,
         createdAt: true,
@@ -114,6 +118,7 @@ export class CardsRepo {
         timerStartedAt: true,
         timerStartedBy: true,
         topicId: true,
+        sprintId: true,
         topic: { select: { id: true, boardId: true, name: true, color: true, createdAt: true } },
         archivedAt: true,
         createdAt: true,
@@ -135,6 +140,7 @@ export class CardsRepo {
       archivedAt?: Date | null;
       listId?: string;
       topicId?: string | null;
+      sprintId?: string | null;
     },
   ) {
     return (prisma as any).cards.update({
@@ -149,6 +155,7 @@ export class CardsRepo {
         archivedAt: data.archivedAt ?? undefined,
         listId: data.listId,
         topicId: data.topicId === undefined ? undefined : data.topicId,
+        sprintId: data.sprintId === undefined ? undefined : data.sprintId,
       },
       select: {
         id: true,
@@ -164,6 +171,7 @@ export class CardsRepo {
         timerStartedAt: true,
         timerStartedBy: true,
         topicId: true,
+        sprintId: true,
         topic: { select: { id: true, boardId: true, name: true, color: true, createdAt: true } },
         archivedAt: true,
         createdAt: true,
@@ -176,6 +184,13 @@ export class CardsRepo {
     return (prisma as any).topics.findUnique({
       where: { id: topicId },
       select: { id: true, boardId: true, name: true, color: true, createdAt: true },
+    });
+  }
+
+  async findSprint(sprintId: string) {
+    return prisma.sprints.findUnique({
+      where: { id: sprintId },
+      select: { id: true, boardId: true, name: true, status: true },
     });
   }
 

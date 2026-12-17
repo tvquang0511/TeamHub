@@ -259,6 +259,7 @@ export class BoardsService {
       members: any[];
       labels: any[];
       topics: any[];
+      sprints: any[];
     }>(cacheKeyStr);
 
     const actor = this.buildBoardActorPermissions({
@@ -271,12 +272,13 @@ export class BoardsService {
       return { ...cached, actor };
     }
 
-    const [lists, cards, members, labels, topics] = await Promise.all([
+    const [lists, cards, members, labels, topics, sprints] = await Promise.all([
       boardsRepo.listListsByBoard(boardId),
       boardsRepo.listCardsByBoard(boardId),
       boardsRepo.listBoardMembers(boardId),
       boardsRepo.listLabelsByBoard(boardId),
       boardsRepo.listTopicsByBoard(boardId),
+      boardsRepo.listSprintsByBoard(boardId),
     ]);
 
     // Normalize card.labels shape for API clients:
@@ -286,7 +288,7 @@ export class BoardsService {
       labels: (c.cardLabels || []).map((cl: any) => cl.label),
     }));
 
-    const responseBase = { board, lists, cards: normalizedCards, members, labels, topics };
+    const responseBase = { board, lists, cards: normalizedCards, members, labels, topics, sprints };
     await cacheSetJson(cacheKeyStr, responseBase, env.CACHE_BOARD_VIEW_TTL_SEC);
 
     return { ...responseBase, actor };

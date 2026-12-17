@@ -276,6 +276,7 @@ export class BoardsRepo {
         },
         position: true,
         topicId: true,
+        sprintId: true,
         topic: {
           select: {
             id: true,
@@ -330,6 +331,24 @@ export class BoardsRepo {
         name: true,
         color: true,
         createdAt: true,
+      },
+    });
+  }
+
+  async listSprintsByBoard(boardId: string) {
+    return prisma.sprints.findMany({
+      where: { boardId },
+      orderBy: [{ status: "asc" }, { startDate: "desc" }, { createdAt: "desc" }],
+      select: {
+        id: true,
+        boardId: true,
+        name: true,
+        startDate: true,
+        endDate: true,
+        durationWeeks: true,
+        status: true,
+        createdAt: true,
+        updatedAt: true,
       },
     });
   }

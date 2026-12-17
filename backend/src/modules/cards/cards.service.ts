@@ -24,6 +24,7 @@ export const createCardInputSchema = z.object({
   description: z.string().max(5000).optional(),
   dueAt: z.string().datetime().optional(),
   position: z.number().optional(),
+  sprintId: z.string().uuid().nullable().optional(),
 });
 
 export const createCardFromMessageInputSchema = z.object({
@@ -43,6 +44,7 @@ export const updateCardInputSchema = z.object({
   // allow moving card to another list (within same workspace)
   listId: z.string().uuid().optional(),
   topicId: z.string().uuid().nullable().optional(),
+  sprintId: z.string().uuid().nullable().optional(),
 });
 
 export class CardsService {
@@ -65,6 +67,14 @@ export class CardsService {
       throw new ApiError(403, "BOARD_FORBIDDEN", "Board is read-only for non-members");
     }
 
+    if (input.sprintId) {
+      const sprint = await cardsRepo.findSprint(input.sprintId);
+      if (!sprint) throw new ApiError(404, "SPRINT_NOT_FOUND", "Sprint not found");
+      if (sprint.boardId !== list.board.id) {
+        throw new ApiError(400, "SPRINT_INVALID", "Sprint does not belong to the same board");
+      }
+    }
+
     const dueAt = input.dueAt ? new Date(input.dueAt) : null;
 
     const card = await cardsRepo.create({
@@ -73,6 +83,7 @@ export class CardsService {
       description: input.description ?? null,
       dueAt,
       position: new Prisma.Decimal(input.position ?? Date.now()),
+      sprintId: input.sprintId ?? null,
     });
 
     await activitiesRepo.createSafe({
@@ -184,6 +195,18 @@ export class CardsService {
       nextTopicId = null;
     }
 
+    let nextSprintId: string | null | undefined = input.sprintId;
+    if (input.sprintId !== undefined && input.sprintId !== null) {
+      const sprint = await cardsRepo.findSprint(input.sprintId);
+      if (!sprint) throw new ApiError(404, "SPRINT_NOT_FOUND", "Sprint not found");
+      if (sprint.boardId !== targetBoardId) {
+        throw new ApiError(400, "SPRINT_INVALID", "Sprint does not belong to the same board");
+      }
+    } else if (input.sprintId === undefined && nextBoardId && nextBoardId !== existing.list.board.id) {
+      // Sprints are board-scoped; clear when moving across boards.
+      nextSprintId = null;
+    }
+
     const archivedAt = input.archived === undefined ? undefined : input.archived ? new Date() : null;
     const dueAt = input.dueAt === undefined ? undefined : input.dueAt === null ? null : new Date(input.dueAt);
 
@@ -212,6 +235,7 @@ export class CardsService {
       archivedAt,
       listId: nextListId,
       topicId: nextTopicId,
+      sprintId: nextSprintId,
     });
 
     if (nextListId && nextListId !== existing.listId) {

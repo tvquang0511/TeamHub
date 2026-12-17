@@ -55,6 +55,7 @@ const mapCard = (c: any): Card => ({
   labels: Array.isArray(c.labels) ? c.labels.map(mapLabel) : [],
   topicId: c.topicId ?? c.topic?.id ?? null,
   topic: c.topic ? mapTopic(c.topic) : null,
+  sprintId: c.sprintId ?? null,
   assignees: Array.isArray(c.assignees) ? c.assignees.map(mapUser) : [],
   createdAt: c.createdAt ?? new Date().toISOString(),
   updatedAt: c.updatedAt ?? new Date().toISOString(),
@@ -73,6 +74,7 @@ export const cardsApi = {
       title: data.title,
       description: data.description,
       listId: data.listId,
+      sprintId: data.sprintId ?? undefined,
     });
     return mapCard(response.data.card);
   },
@@ -93,6 +95,7 @@ export const cardsApi = {
       dueAt: data.dueAt === undefined ? data.dueDate : data.dueAt,
       isDone: data.isDone,
       topicId: data.topicId,
+      sprintId: data.sprintId,
     });
     return mapCard(response.data.card);
   },

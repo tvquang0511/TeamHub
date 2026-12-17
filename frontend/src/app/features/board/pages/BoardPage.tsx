@@ -7,7 +7,16 @@ import { boardsApi } from "../../../api/boards.api";
 import { boardBackgroundToCss } from "../../../api/boards.api";
 import { listsApi } from "../../../api/lists.api";
 import { BoardHeader, type ViewMode } from "../components/BoardHeader";
+import { BoardSprintDialog } from "../components/BoardSprintDialog";
 import { BoardFilterBar, type BoardFilterState } from "../components/BoardFilterBar";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "../../../components/ui/select";
+import { format } from "date-fns";
 import { BoardTimelineView } from "../components/BoardTimelineView";
 import { BoardTableView } from "../components/BoardTableView";
 import { ListColumn } from "../components/ListColumn";
@@ -31,6 +40,11 @@ export const BoardPage: React.FC = () => {
   const { user } = useAuth();
   const [chatOpen, setChatOpen] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>("kanban");
+  const [selectedSprintFilter, setSelectedSprintFilter] = useState<string | null>(null);
+  const [sprintDialogState, setSprintDialogState] = useState<{ open: boolean; mode: "create" | "complete" }>({
+    open: false,
+    mode: "create",
+  });
 
   const [filters, setFilters] = useState<BoardFilterState>({
     search: "",
@@ -53,10 +67,39 @@ export const BoardPage: React.FC = () => {
     refetchInterval: 30000, // Refresh every 30 seconds for real-time feel
   });
 
+  const boardSprints = React.useMemo(() => boardDetail?.sprints ?? [], [boardDetail?.sprints]);
+  const activeSprint = React.useMemo(
+    () => boardSprints.find((s) => s.status === "ACTIVE") ?? null,
+    [boardSprints],
+  );
+
+  // If board has sprints, default to ACTIVE sprint (or "__all__" if none active); if 0 sprints, show all.
+  const effectiveSprintFilter = React.useMemo(() => {
+    if (boardSprints.length === 0) return "__all__";
+    if (selectedSprintFilter === "__all__" || selectedSprintFilter === "__backlog__") {
+      return selectedSprintFilter;
+    }
+    if (selectedSprintFilter && boardSprints.some((s) => s.id === selectedSprintFilter)) {
+      return selectedSprintFilter;
+    }
+    return activeSprint?.id ?? "__all__";
+  }, [boardSprints, selectedSprintFilter, activeSprint]);
+
+  const viewingSprint = React.useMemo(
+    () => boardSprints.find((s) => s.id === effectiveSprintFilter) ?? null,
+    [boardSprints, effectiveSprintFilter],
+  );
+
   const filteredBoardDetail = React.useMemo(() => {
     if (!boardDetail) return undefined;
 
     const filterCard = (card: Card) => {
+      if (effectiveSprintFilter === "__backlog__") {
+        if (card.sprintId) return false;
+      } else if (effectiveSprintFilter !== "__all__") {
+        if (card.sprintId !== effectiveSprintFilter) return false;
+      }
+
       if (filters.search) {
         const q = filters.search.toLowerCase();
         const matchTitle = card.title.toLowerCase().includes(q);
@@ -118,7 +161,7 @@ export const BoardPage: React.FC = () => {
       ...boardDetail,
       lists: filteredLists,
     };
-  }, [boardDetail, filters, user]);
+  }, [boardDetail, filters, user, effectiveSprintFilter]);
 
   const createListMutation = useMutation({
     mutationFn: listsApi.create,
@@ -272,6 +315,17 @@ export const BoardPage: React.FC = () => {
   }
 
   const canWriteBoard = boardDetail.actor?.canWriteBoard ?? true;
+  const canManageSprints =
+    boardDetail.actor?.boardRole === "OWNER" || boardDetail.actor?.boardRole === "ADMIN";
+  const sprintIdForNewCard = viewingSprint ? viewingSprint.id : null;
+
+  const viewingSprintProgress = viewingSprint
+    ? (() => {
+        const cards = boardDetail.lists.flatMap((l) => l.cards).filter((c) => c.sprintId === viewingSprint.id);
+        const done = cards.filter((c) => c.isDone).length;
+        return { done, total: cards.length };
+      })()
+    : null;
 
   const clearSelectedCard = () => {
     const next = new URLSearchParams(searchParams);
@@ -295,7 +349,92 @@ export const BoardPage: React.FC = () => {
           board={boardDetail}
           viewMode={viewMode}
           onViewModeChange={setViewMode}
+          onOpenSprintDialog={() =>
+            setSprintDialogState({
+              open: true,
+              mode: activeSprint ? "complete" : "create",
+            })
+          }
         />
+
+        {boardSprints.length > 0 ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/15 bg-black/25 px-6 py-2 text-white backdrop-blur-xs">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="text-xs font-semibold uppercase tracking-wide text-white/80">
+                Sprint:
+              </span>
+              <Select
+                value={effectiveSprintFilter}
+                onValueChange={(val) => setSelectedSprintFilter(val)}
+              >
+                <SelectTrigger className="h-8 w-64 border-white/25 bg-white/15 text-xs font-medium text-white">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {boardSprints.map((s) => (
+                    <SelectItem key={s.id} value={s.id}>
+                      {s.name} ({format(new Date(s.startDate), "dd/MM")} –{" "}
+                      {format(new Date(s.endDate), "dd/MM")})
+                      {s.status === "ACTIVE" ? " · Đang chạy" : " · Đã xong"}
+                    </SelectItem>
+                  ))}
+                  <SelectItem value="__backlog__">Chưa gán Sprint (Backlog)</SelectItem>
+                  <SelectItem value="__all__">Tất cả task trong board</SelectItem>
+                </SelectContent>
+              </Select>
+
+              {viewingSprint && viewingSprintProgress ? (
+                <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-medium">
+                  {viewingSprintProgress.done}/{viewingSprintProgress.total} Done
+                </span>
+              ) : null}
+
+              {viewingSprint && viewingSprint.status === "COMPLETED" ? (
+                <span className="rounded-full bg-amber-500/80 px-2.5 py-0.5 text-xs font-medium text-white">
+                  Đang xem lịch sử Sprint cũ
+                </span>
+              ) : null}
+            </div>
+
+            <div className="flex items-center gap-2">
+              {activeSprint && effectiveSprintFilter !== activeSprint.id ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  className="h-7 text-xs"
+                  onClick={() => setSelectedSprintFilter(activeSprint.id)}
+                >
+                  Về Sprint hiện tại
+                </Button>
+              ) : null}
+
+              {canManageSprints ? (
+                activeSprint ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    className="h-7 text-xs"
+                    onClick={() => setSprintDialogState({ open: true, mode: "complete" })}
+                  >
+                    Kết thúc & tạo Sprint mới
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    className="h-7 text-xs"
+                    onClick={() => setSprintDialogState({ open: true, mode: "create" })}
+                  >
+                    Tạo Sprint mới
+                  </Button>
+                )
+              ) : null}
+            </div>
+          </div>
+        ) : null}
 
         <BoardFilterBar
           board={boardDetail}
@@ -315,6 +454,7 @@ export const BoardPage: React.FC = () => {
                         key={list.id}
                         list={list}
                         boardId={boardId!}
+                        sprintId={sprintIdForNewCard}
                         onListDropCommit={commitListDrop}
                         selectedCardId={selectedCardId}
                         onCloseSelectedCard={clearSelectedCard}
@@ -355,6 +495,14 @@ export const BoardPage: React.FC = () => {
             <BoardChatPanel board={boardDetail} variant="sheet" onOpenCard={openCardModal} />
           </SheetContent>
         </Sheet>
+        <BoardSprintDialog
+          open={sprintDialogState.open}
+          onOpenChange={(open) => setSprintDialogState((prev) => ({ ...prev, open }))}
+          board={boardDetail}
+          mode={sprintDialogState.mode}
+          activeSprint={activeSprint}
+          onSprintSelected={(id) => setSelectedSprintFilter(id)}
+        />
       </div>
     </DndProvider>
   );

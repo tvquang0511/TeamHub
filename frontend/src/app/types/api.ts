@@ -87,6 +87,7 @@ export interface BoardDetail extends Board {
   members: BoardMember[];
   labels?: Label[];
   topics?: Topic[];
+  sprints?: Sprint[];
 }
 
 export interface BoardMember {
@@ -124,6 +125,7 @@ export interface Card {
   labels?: Label[];
   topicId?: string | null;
   topic?: Topic | null;
+  sprintId?: string | null;
   assignees?: User[];
   estimatedHours?: number | null;
   loggedSeconds?: number;
@@ -159,6 +161,18 @@ export interface Topic {
   color: string;
   boardId: string;
   createdAt?: string;
+}
+
+export interface Sprint {
+  id: string;
+  boardId: string;
+  name: string;
+  startDate: string;
+  endDate: string;
+  durationWeeks: number;
+  status: "ACTIVE" | "COMPLETED";
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface ApiError {
@@ -207,6 +221,7 @@ export interface CreateCardRequest {
   title: string;
   listId: string;
   description?: string;
+  sprintId?: string | null;
 }
 
 export interface UpdateCardRequest {
@@ -217,6 +232,7 @@ export interface UpdateCardRequest {
   dueAt?: string | null;
   isDone?: boolean;
   topicId?: string | null;
+  sprintId?: string | null;
 }
 
 export interface AddBoardMemberByEmailRequest {

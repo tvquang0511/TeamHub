@@ -12,7 +12,7 @@ import { boardsApi } from "../../../api/boards.api";
 import type { BoardDetail } from "../../../types/api";
 import { BoardLabelsDialog } from "./BoardLabelsDialog";
 import { BoardTopicsDialog } from "./BoardTopicsDialog";
-import { FolderKanban } from "lucide-react";
+import { FolderKanban, Zap } from "lucide-react";
 
 export type ViewMode = "kanban" | "timeline" | "table";
 
@@ -20,12 +20,14 @@ interface BoardHeaderProps {
   board: BoardDetail;
   viewMode?: ViewMode;
   onViewModeChange?: (mode: ViewMode) => void;
+  onOpenSprintDialog?: () => void;
 }
 
 export const BoardHeader: React.FC<BoardHeaderProps> = ({
   board,
   viewMode = "kanban",
   onViewModeChange,
+  onOpenSprintDialog,
 }) => {
   const navigate = useNavigate();
   const [isMembersOpen, setIsMembersOpen] = useState(false);
@@ -298,6 +300,25 @@ export const BoardHeader: React.FC<BoardHeaderProps> = ({
             <FolderKanban className="mr-2 h-4 w-4" />
             Chủ đề
           </Button>
+
+          {onOpenSprintDialog ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                if (!canUpdateBoardSettings) {
+                  toast.error("Bạn không đủ quyền để quản lý Sprint");
+                  return;
+                }
+                onOpenSprintDialog();
+              }}
+              title="Quản lý / Bắt đầu Sprint (tùy chọn)"
+              className={!canUpdateBoardSettings ? "opacity-50" : undefined}
+            >
+              <Zap className="mr-2 h-4 w-4" />
+              Sprint
+            </Button>
+          ) : null}
 
           <Button
             variant="secondary"

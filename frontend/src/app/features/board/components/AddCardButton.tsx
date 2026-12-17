@@ -10,12 +10,14 @@ import type { BoardDetail } from "../../../types/api";
 interface AddCardButtonProps {
   listId: string;
   boardId: string;
+  sprintId?: string | null;
   canWrite?: boolean;
 }
 
 export const AddCardButton: React.FC<AddCardButtonProps> = ({
   listId,
   boardId,
+  sprintId = null,
   canWrite = true,
 }) => {
   const [isAdding, setIsAdding] = useState(false);
@@ -40,6 +42,7 @@ export const AddCardButton: React.FC<AddCardButtonProps> = ({
         title: vars.title,
         description: vars.description ?? undefined,
         listId: vars.listId,
+        sprintId: vars.sprintId ?? null,
         position: maxPos + 1024,
   dueAt: undefined,
         labels: [],
@@ -87,6 +90,7 @@ export const AddCardButton: React.FC<AddCardButtonProps> = ({
       createCardMutation.mutate({
         title: cardTitle,
         listId,
+        sprintId: sprintId || undefined,
       });
     }
   };

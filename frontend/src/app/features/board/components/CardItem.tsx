@@ -107,6 +107,7 @@ export const CardItem: React.FC<CardItemProps> = ({
   ]);
   const boardLabels = boardDetail?.labels ?? [];
   const boardTopics = boardDetail?.topics ?? [];
+  const boardSprints = boardDetail?.sprints ?? [];
   const canWriteBoard = boardDetail?.actor?.canWriteBoard ?? true;
   const isReadOnlyBoard = !canWriteBoard;
   const canCreateLabels =
@@ -203,7 +204,7 @@ export const CardItem: React.FC<CardItemProps> = ({
   }), [card.id, canWriteBoard, onCardDropped]);
 
   const updateCardMutation = useMutation({
-    mutationFn: (data: { title?: string; description?: string; topicId?: string | null }) =>
+    mutationFn: (data: { title?: string; description?: string; topicId?: string | null; sprintId?: string | null }) =>
       cardsApi.update(card.id, data),
     onMutate: async (data) => {
       const key = ["board", boardId, "detail"] as const;
@@ -228,6 +229,7 @@ export const CardItem: React.FC<CardItemProps> = ({
                 description: data.description ?? c.description,
                 topicId: data.topicId === undefined ? c.topicId : data.topicId,
                 topic: nextTopic === undefined ? c.topic : nextTopic,
+                sprintId: data.sprintId === undefined ? c.sprintId : data.sprintId,
                 updatedAt: new Date().toISOString(),
               }
             : c
@@ -776,6 +778,34 @@ export const CardItem: React.FC<CardItemProps> = ({
                 </SelectContent>
               </Select>
             </div>
+
+            {boardSprints.length > 0 ? (
+              <div className="space-y-2">
+                <Label>Sprint</Label>
+                <Select
+                  value={card.sprintId ?? "__none__"}
+                  onValueChange={(value) => {
+                    if (isReadOnlyBoard) return;
+                    updateCardMutation.mutate({
+                      sprintId: value === "__none__" ? null : value,
+                    });
+                  }}
+                  disabled={isReadOnlyBoard || updateCardMutation.isPending}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Chọn Sprint..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">Không gán Sprint (Backlog)</SelectItem>
+                    {boardSprints.map((s) => (
+                      <SelectItem key={s.id} value={s.id}>
+                        {s.name} {s.status === "ACTIVE" ? "(Đang chạy)" : "(Đã xong)"}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : null}
 
             <CardTimerSection
               card={card}

@@ -27,6 +27,7 @@ type CardDragItem = {
 interface ListColumnProps {
   list: List;
   boardId: string;
+  sprintId?: string | null;
   canWrite?: boolean;
   selectedCardId?: string;
   onCloseSelectedCard?: () => void;
@@ -40,6 +41,7 @@ interface ListColumnProps {
 export const ListColumn: React.FC<ListColumnProps> = ({
   list,
   boardId,
+  sprintId = null,
   canWrite = true,
   selectedCardId,
   onCloseSelectedCard,
@@ -359,7 +361,7 @@ export const ListColumn: React.FC<ListColumnProps> = ({
 
       {/* Add Card Button */}
       <div className="p-3 pt-0">
-        <AddCardButton listId={list.id} boardId={boardId} canWrite={canWrite} />
+        <AddCardButton listId={list.id} boardId={boardId} sprintId={sprintId} canWrite={canWrite} />
       </div>
 
       <ConfirmDialog

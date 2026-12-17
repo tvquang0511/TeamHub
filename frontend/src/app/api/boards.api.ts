@@ -8,6 +8,7 @@ import type {
   Card,
   Label,
   Topic,
+  Sprint,
   List,
   CreateBoardRequest,
   AddBoardMemberByEmailRequest,
@@ -38,6 +39,7 @@ type BoardDetailEnvelope = {
   members: any[];
   labels: any[];
   topics?: any[];
+  sprints?: any[];
   actor?: any;
 };
 
@@ -112,6 +114,7 @@ const mapCard = (c: any): Card => ({
   labels: (c.labels || []).map(mapLabel),
   topicId: c.topicId ?? c.topic?.id ?? null,
   topic: c.topic ? mapTopic(c.topic) : null,
+  sprintId: c.sprintId ?? null,
   assignees: [],
   createdAt: c.createdAt ?? new Date().toISOString(),
   updatedAt: c.updatedAt ?? new Date().toISOString(),
@@ -131,6 +134,18 @@ const mapTopic = (t: any): Topic => ({
   color: t.color ?? "#64748B",
   boardId: t.boardId ?? "",
   createdAt: t.createdAt ?? new Date().toISOString(),
+});
+
+const mapSprint = (s: any): Sprint => ({
+  id: s.id,
+  boardId: s.boardId ?? "",
+  name: s.name,
+  startDate: s.startDate,
+  endDate: s.endDate,
+  durationWeeks: Number(s.durationWeeks ?? 1),
+  status: s.status === "COMPLETED" ? "COMPLETED" : "ACTIVE",
+  createdAt: s.createdAt,
+  updatedAt: s.updatedAt,
 });
 
 const mapBoardMessage = (m: any): BoardMessage => ({
@@ -164,7 +179,7 @@ export const boardsApi = {
   // Get board detail (includes lists, cards, members, labels)
   getDetail: async (id: string): Promise<BoardDetail> => {
     const response = await httpClient.get<BoardDetailEnvelope>(`/boards/${id}/detail`);
-    const { board, lists, cards, members, labels, topics, actor } = response.data;
+    const { board, lists, cards, members, labels, topics, sprints, actor } = response.data;
 
     const mappedCards = (cards || []).map(mapCard);
     const cardsByList = new Map<string, Card[]>();
@@ -184,6 +199,7 @@ export const boardsApi = {
       members: (members || []).map(mapMember),
       labels: (labels || []).map(mapLabel),
       topics: (topics || []).map(mapTopic),
+      sprints: (sprints || []).map(mapSprint),
       actor: actor ?? board?.actor,
     };
   },

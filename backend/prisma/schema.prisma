@@ -57,6 +57,11 @@ enum card_attachment_type {
   CARD
 }
 
+enum sprint_status {
+  ACTIVE
+  COMPLETED
+}
+
 model users {
   id            String  @id @default(uuid()) @db.Uuid
   email         String  @unique
@@ -258,6 +263,7 @@ model boards {
   messageAttachments board_message_attachments[]
   labels    labels[]
   topics    topics[]
+  sprints   sprints[]
   activities activities[]
   metricsDaily board_metrics_daily[]
   metricsMonthly board_metrics_monthly[]
@@ -319,12 +325,14 @@ model cards {
   timerStartedAt DateTime? @map("timer_started_at")
   timerStartedBy String?   @db.Uuid @map("timer_started_by")
   topicId        String?   @db.Uuid @map("topic_id")
+  sprintId       String?   @db.Uuid @map("sprint_id")
 
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
-  list  lists   @relation(fields: [listId], references: [id], onDelete: Cascade)
-  topic topics? @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  list   lists    @relation(fields: [listId], references: [id], onDelete: Cascade)
+  topic  topics?  @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  sprint sprints? @relation(fields: [sprintId], references: [id], onDelete: SetNull)
 
   comments    card_comments[]
   assignees   card_assignees[]
@@ -336,6 +344,7 @@ model cards {
 
   @@index([listId, position], map: "idx_cards_list_position")
   @@index([topicId], map: "idx_cards_topic_id")
+  @@index([sprintId], map: "idx_cards_sprint_id")
   @@index([doneAt], map: "idx_cards_done_at")
   @@map("cards")
 }
@@ -443,6 +452,27 @@ model topics {
 
   @@index([boardId], map: "idx_topics_board_id")
   @@map("topics")
+}
+
+model sprints {
+  id            String        @id @default(uuid()) @db.Uuid
+  boardId       String        @db.Uuid @map("board_id")
+
+  name          String
+  startDate     DateTime      @map("start_date")
+  endDate       DateTime      @map("end_date")
+  durationWeeks Int           @default(1) @map("duration_weeks")
+  status        sprint_status @default(ACTIVE)
+
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  board boards  @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  cards cards[]
+
+  @@index([boardId, status], map: "idx_sprints_board_status")
+  @@index([boardId, startDate], map: "idx_sprints_board_start_date")
+  @@map("sprints")
 }
 
 model checklists {

@@ -59,6 +59,8 @@ export class CardsRepo {
         dueAt: true,
         isDone: true,
         doneAt: true,
+        isCanceled: true,
+        canceledAt: true,
         position: true,
         estimatedHours: true,
         loggedSeconds: true,
@@ -86,6 +88,8 @@ export class CardsRepo {
         dueAt: true,
         isDone: true,
         doneAt: true,
+        isCanceled: true,
+        canceledAt: true,
         position: true,
         estimatedHours: true,
         loggedSeconds: true,
@@ -112,6 +116,8 @@ export class CardsRepo {
         dueAt: true,
         isDone: true,
         doneAt: true,
+        isCanceled: true,
+        canceledAt: true,
         position: true,
         estimatedHours: true,
         loggedSeconds: true,
@@ -136,6 +142,8 @@ export class CardsRepo {
       dueAt?: Date | null;
       isDone?: boolean;
       doneAt?: Date | null;
+      isCanceled?: boolean;
+      canceledAt?: Date | null;
       position?: Prisma.Decimal | null;
       archivedAt?: Date | null;
       listId?: string;
@@ -151,6 +159,8 @@ export class CardsRepo {
         dueAt: data.dueAt ?? undefined,
         isDone: data.isDone ?? undefined,
         doneAt: data.doneAt === undefined ? undefined : data.doneAt,
+        isCanceled: data.isCanceled ?? undefined,
+        canceledAt: data.canceledAt === undefined ? undefined : data.canceledAt,
         position: data.position ?? undefined,
         archivedAt: data.archivedAt ?? undefined,
         listId: data.listId,
@@ -165,6 +175,8 @@ export class CardsRepo {
         dueAt: true,
         isDone: true,
         doneAt: true,
+        isCanceled: true,
+        canceledAt: true,
         position: true,
         estimatedHours: true,
         loggedSeconds: true,

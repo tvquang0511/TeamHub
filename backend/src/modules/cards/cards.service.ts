@@ -40,6 +40,7 @@ export const updateCardInputSchema = z.object({
   description: z.string().max(5000).nullable().optional(),
   dueAt: z.string().datetime().nullable().optional(),
   isDone: z.boolean().optional(),
+  isCanceled: z.boolean().optional(),
   position: z.number().nullable().optional(),
   archived: z.boolean().optional(),
   // allow moving card to another list (within same workspace)
@@ -169,9 +170,12 @@ export class CardsService {
       throw new ApiError(403, "BOARD_FORBIDDEN", "Board is read-only for non-members");
     }
     const policy = await getWorkspacePermissions(existingWorkspaceId);
-    if (input.isDone !== undefined && input.isDone !== existing.isDone) {
+    if (
+      (input.isDone !== undefined && input.isDone !== existing.isDone) ||
+      (input.isCanceled !== undefined && input.isCanceled !== existing.isCanceled)
+    ) {
       if (!hasBoardPermission(policy, boardMember.role, "board.markCardDone")) {
-        throw new ApiError(403, "BOARD_FORBIDDEN", "Insufficient permission to mark card done");
+        throw new ApiError(403, "BOARD_FORBIDDEN", "Insufficient permission to change card completion status");
       }
     }
     const hasOtherUpdates =
@@ -235,8 +239,8 @@ export class CardsService {
     const archivedAt = input.archived === undefined ? undefined : input.archived ? new Date() : null;
     const dueAt = input.dueAt === undefined ? undefined : input.dueAt === null ? null : new Date(input.dueAt);
 
-    const isDone = input.isDone === undefined ? undefined : input.isDone;
-    const doneAt =
+    let isDone = input.isDone === undefined ? undefined : input.isDone;
+    let doneAt =
       input.isDone === undefined
         ? undefined
         : input.isDone
@@ -245,12 +249,33 @@ export class CardsService {
             : new Date()
           : null;
 
+    let isCanceled = input.isCanceled === undefined ? undefined : input.isCanceled;
+    let canceledAt =
+      input.isCanceled === undefined
+        ? undefined
+        : input.isCanceled
+          ? existing.isCanceled && existing.canceledAt
+            ? undefined
+            : new Date()
+          : null;
+
+    // Mutual exclusion: Done and Cancel are opposite states.
+    if (input.isCanceled === true) {
+      isDone = false;
+      doneAt = null;
+    } else if (input.isDone === true) {
+      isCanceled = false;
+      canceledAt = null;
+    }
+
     const card = await cardsRepo.update(cardId, {
       title: input.title,
       description: input.description ?? undefined,
       dueAt,
       isDone,
       doneAt,
+      isCanceled,
+      canceledAt,
       position:
         input.position === undefined
           ? undefined
@@ -297,6 +322,17 @@ export class CardsService {
         cardId: card.id,
         type: activity_type.CARD_UPDATED,
         payload: { field: "isDone", from: existing.isDone, to: input.isDone },
+      });
+    }
+
+    if (input.isCanceled !== undefined && existing.isCanceled !== input.isCanceled) {
+      await activitiesRepo.createSafe({
+        actorId: userId,
+        workspaceId: existing.list.board.workspaceId,
+        boardId: existing.list.board.id,
+        cardId: card.id,
+        type: activity_type.CARD_UPDATED,
+        payload: { field: "isCanceled", from: existing.isCanceled, to: input.isCanceled },
       });
     }
 

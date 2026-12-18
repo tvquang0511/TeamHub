@@ -252,6 +252,8 @@ export class BoardsRepo {
         dueAt: true,
         isDone: true,
         doneAt: true,
+        isCanceled: true,
+        canceledAt: true,
         estimatedHours: true,
         loggedSeconds: true,
         timerStartedAt: true,
@@ -336,6 +338,12 @@ export class BoardsRepo {
   }
 
   async listSprintsByBoard(boardId: string) {
+    // Auto-complete any ACTIVE sprint whose endDate has passed.
+    await prisma.sprints.updateMany({
+      where: { boardId, status: "ACTIVE", endDate: { lt: new Date() } },
+      data: { status: "COMPLETED" },
+    });
+
     return prisma.sprints.findMany({
       where: { boardId },
       orderBy: [{ status: "asc" }, { startDate: "desc" }, { createdAt: "desc" }],

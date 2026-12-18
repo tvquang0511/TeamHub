@@ -21,6 +21,12 @@ export const sprintsRepo = {
   },
 
   listByBoard: async (boardId: string) => {
+    // Auto-complete any ACTIVE sprint whose endDate has passed.
+    await prisma.sprints.updateMany({
+      where: { boardId, status: "ACTIVE", endDate: { lt: new Date() } },
+      data: { status: "COMPLETED" },
+    });
+
     return prisma.sprints.findMany({
       where: { boardId },
       orderBy: [{ status: "asc" }, { startDate: "desc" }, { createdAt: "desc" }],
@@ -64,12 +70,21 @@ export const sprintsRepo = {
 
       let assignedCount = 0;
       if (data.includeUndoneBacklog) {
+        // Pull undone, non-canceled cards from backlog (and most recently completed sprint if any).
+        const lastCompleted = await tx.sprints.findFirst({
+          where: { boardId: data.boardId, status: "COMPLETED", id: { not: created.id } },
+          orderBy: { endDate: "desc" },
+          select: { id: true },
+        });
         const res = await tx.cards.updateMany({
           where: {
             archivedAt: null,
             isDone: false,
-            sprintId: null,
+            isCanceled: false,
             list: { boardId: data.boardId, archivedAt: null },
+            OR: lastCompleted
+              ? [{ sprintId: null }, { sprintId: lastCompleted.id }]
+              : [{ sprintId: null }],
           },
           data: { sprintId: created.id },
         });
@@ -141,6 +156,7 @@ export const sprintsRepo = {
             where: {
               sprintId: params.sprintId,
               isDone: false,
+              isCanceled: false,
               archivedAt: null,
             },
             data: { sprintId: nextSprint.id },

@@ -318,6 +318,8 @@ model cards {
   dueAt       DateTime? @map("due_at")
   isDone      Boolean  @default(false) @map("is_done")
   doneAt      DateTime? @map("done_at")
+  isCanceled  Boolean  @default(false) @map("is_canceled")
+  canceledAt  DateTime? @map("canceled_at")
   position    Decimal  @db.Decimal(65, 30)
   archivedAt  DateTime? @map("archived_at")
 

@@ -19,7 +19,8 @@ import { Input } from "../../../components/ui/input";
 import { Label } from "../../../components/ui/label";
 import { Textarea } from "../../../components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../../components/ui/tabs";
-import { LayoutDashboard, Users, Trash2, Plus, ArrowLeft, Upload, Lock, Globe } from "lucide-react";
+import { LayoutDashboard, Users, Trash2, Plus, ArrowLeft, Upload, Lock, Globe, Shield } from "lucide-react";
+import { WorkspacePermissionsTab } from "../components/WorkspacePermissionsTab";
 import { toast } from "sonner";
 import { MemberTable } from "../components/MemberTable";
 import { ConfirmDialog } from "../../../components/shared/ConfirmDialog";
@@ -295,6 +296,10 @@ export const WorkspaceDetailPage: React.FC = () => {
             <Users className="mr-2 h-4 w-4" />
             Thành viên
           </TabsTrigger>
+          <TabsTrigger value="permissions">
+            <Shield className="mr-2 h-4 w-4" />
+            Phân quyền
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="boards" className="mt-6">
@@ -485,6 +490,10 @@ export const WorkspaceDetailPage: React.FC = () => {
               )}
             </div>
           )}
+        </TabsContent>
+
+        <TabsContent value="permissions" className="mt-6">
+          <WorkspacePermissionsTab workspaceId={workspaceId!} />
         </TabsContent>
       </Tabs>
 

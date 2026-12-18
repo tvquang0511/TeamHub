@@ -41,13 +41,18 @@ export const BoardHeader: React.FC<BoardHeaderProps> = ({
   // - Prefer canUpdateBoardSettings (ideal)
   // - Fallback to canWriteBoard for older actor payloads
   const canToggleVisibility =
-    (board.actor as any)?.canUpdateBoardSettings ?? board.actor?.canWriteBoard ?? false;
+    board.actor?.canUpdateBoardSettings ?? board.actor?.canWriteBoard ?? false;
   const canUpdateBoardSettings =
-    (board.actor as any)?.canUpdateBoardSettings ?? board.actor?.canWriteBoard ?? false;
+    board.actor?.canUpdateBoardSettings ?? board.actor?.canWriteBoard ?? false;
+  const canManageLabelsTopics =
+    board.actor?.canManageLabelsTopics ?? canUpdateBoardSettings;
+  const canManageSprints =
+    board.actor?.canManageSprints ?? canUpdateBoardSettings;
   const canViewAnalytics =
-    board.actor?.isBoardMember !== false ||
-    board.actor?.boardRole === "OWNER" ||
-    board.actor?.boardRole === "ADMIN";
+    board.actor?.canViewAnalytics ??
+    (board.actor?.isBoardMember !== false ||
+      board.actor?.boardRole === "OWNER" ||
+      board.actor?.boardRole === "ADMIN");
   const visibility = board.privacy === "WORKSPACE" ? "WORKSPACE" : "PRIVATE";
 
   const toggleDisabledReason = useMemo(() => {
@@ -271,14 +276,14 @@ export const BoardHeader: React.FC<BoardHeaderProps> = ({
             variant="secondary"
             size="sm"
             onClick={() => {
-              if (!canUpdateBoardSettings) {
+              if (!canManageLabelsTopics) {
                 toast.error("Bạn không đủ quyền để quản lý labels");
                 return;
               }
               setIsLabelsOpen(true);
             }}
             title="Xem/Tạo labels cho board"
-            className={!canUpdateBoardSettings ? "opacity-50" : undefined}
+            className={!canManageLabelsTopics ? "opacity-50" : undefined}
           >
             <Tag className="mr-2 h-4 w-4" />
             Labels
@@ -288,14 +293,14 @@ export const BoardHeader: React.FC<BoardHeaderProps> = ({
             variant="secondary"
             size="sm"
             onClick={() => {
-              if (!canUpdateBoardSettings) {
+              if (!canManageLabelsTopics) {
                 toast.error("Bạn không đủ quyền để quản lý chủ đề");
                 return;
               }
               setIsTopicsOpen(true);
             }}
             title="Xem/Tạo chủ đề cho board"
-            className={!canUpdateBoardSettings ? "opacity-50" : undefined}
+            className={!canManageLabelsTopics ? "opacity-50" : undefined}
           >
             <FolderKanban className="mr-2 h-4 w-4" />
             Chủ đề
@@ -306,14 +311,14 @@ export const BoardHeader: React.FC<BoardHeaderProps> = ({
               variant="secondary"
               size="sm"
               onClick={() => {
-                if (!canUpdateBoardSettings) {
+                if (!canManageSprints) {
                   toast.error("Bạn không đủ quyền để quản lý Sprint");
                   return;
                 }
                 onOpenSprintDialog();
               }}
               title="Quản lý / Bắt đầu Sprint (tùy chọn)"
-              className={!canUpdateBoardSettings ? "opacity-50" : undefined}
+              className={!canManageSprints ? "opacity-50" : undefined}
             >
               <Zap className="mr-2 h-4 w-4" />
               Sprint

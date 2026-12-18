@@ -316,7 +316,8 @@ export const BoardPage: React.FC = () => {
 
   const canWriteBoard = boardDetail.actor?.canWriteBoard ?? true;
   const canManageSprints =
-    boardDetail.actor?.boardRole === "OWNER" || boardDetail.actor?.boardRole === "ADMIN";
+    boardDetail.actor?.canManageSprints ??
+    (boardDetail.actor?.boardRole === "OWNER" || boardDetail.actor?.boardRole === "ADMIN");
   const sprintIdForNewCard = viewingSprint ? viewingSprint.id : null;
 
   const viewingSprintProgress = viewingSprint

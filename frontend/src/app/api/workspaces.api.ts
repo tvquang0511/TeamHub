@@ -3,6 +3,8 @@ import { invitesApi } from "./invites.api";
 import type {
   Workspace,
   WorkspaceMember,
+  WorkspacePermissionsConfig,
+  WorkspacePermissionsResponse,
   CreateWorkspaceRequest,
   Board,
 } from "../types/api";
@@ -218,5 +220,18 @@ export const workspacesApi = {
       updatedAt: ws.updatedAt || new Date().toISOString(),
       ownerId: "",
     };
+  },
+
+  getPermissions: async (workspaceId: string): Promise<WorkspacePermissionsResponse> => {
+    const res = await httpClient.get<WorkspacePermissionsResponse>(`/workspaces/${workspaceId}/permissions`);
+    return res.data;
+  },
+
+  updatePermissions: async (
+    workspaceId: string,
+    permissions: WorkspacePermissionsConfig,
+  ): Promise<{ permissions: WorkspacePermissionsConfig; actor: WorkspacePermissionsResponse["actor"] }> => {
+    const res = await httpClient.patch(`/workspaces/${workspaceId}/permissions`, permissions);
+    return res.data;
   },
 };

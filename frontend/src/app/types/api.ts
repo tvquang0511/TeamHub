@@ -55,6 +55,54 @@ export interface WorkspaceMember {
   joinedAt?: string;
 }
 
+export type WorkspacePermissionKey =
+  | "ws.createBoard"
+  | "ws.deleteBoard"
+  | "ws.inviteMembers"
+  | "ws.manageMembers"
+  | "ws.updateSettings"
+  | "ws.viewPrivateBoards"
+  | "ws.managePermissions";
+
+export type BoardPermissionKey =
+  | "board.updateSettings"
+  | "board.deleteBoard"
+  | "board.manageMembers"
+  | "board.manageLists"
+  | "board.deleteLists"
+  | "board.manageCards"
+  | "board.deleteCards"
+  | "board.markCardDone"
+  | "board.manageAssignees"
+  | "board.manageLabelsTopics"
+  | "board.manageSprints"
+  | "board.deleteAnyComment"
+  | "board.manageAttachments"
+  | "board.exportBoard"
+  | "board.useAiBreakdown"
+  | "board.viewAnalytics";
+
+export interface WorkspacePermissionsConfig {
+  workspace: {
+    ADMIN: Record<WorkspacePermissionKey, boolean>;
+    MEMBER: Record<WorkspacePermissionKey, boolean>;
+  };
+  board: {
+    ADMIN: Record<BoardPermissionKey, boolean>;
+    MEMBER: Record<BoardPermissionKey, boolean>;
+  };
+}
+
+export interface WorkspacePermissionsResponse {
+  permissions: WorkspacePermissionsConfig;
+  defaults: WorkspacePermissionsConfig;
+  actor: {
+    role: "OWNER" | "ADMIN" | "MEMBER";
+    canManagePermissions: boolean;
+    canEditWorkspaceAdmin: boolean;
+  };
+}
+
 export interface Board {
   id: string;
   name: string;
@@ -75,9 +123,23 @@ export interface Board {
     canReadBoard?: boolean;
     canWriteBoard?: boolean;
     canManageBoardMembers?: boolean;
+    canUpdateBoardSettings?: boolean;
     canDeleteBoard?: boolean;
     canArchiveBoard?: boolean;
     canLeaveBoard?: boolean;
+    canManageLists?: boolean;
+    canDeleteLists?: boolean;
+    canManageCards?: boolean;
+    canDeleteCards?: boolean;
+    canMarkCardDone?: boolean;
+    canManageAssignees?: boolean;
+    canManageLabelsTopics?: boolean;
+    canManageSprints?: boolean;
+    canDeleteAnyComment?: boolean;
+    canManageAttachments?: boolean;
+    canExportBoard?: boolean;
+    canUseAiBreakdown?: boolean;
+    canViewAnalytics?: boolean;
     readOnlyReason?: string | null;
   };
 }

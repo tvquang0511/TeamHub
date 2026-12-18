@@ -111,8 +111,11 @@ export const CardItem: React.FC<CardItemProps> = ({
   const canWriteBoard = boardDetail?.actor?.canWriteBoard ?? true;
   const isReadOnlyBoard = !canWriteBoard;
   const canCreateLabels =
-    boardDetail?.actor?.boardRole === "OWNER" ||
-    boardDetail?.actor?.boardRole === "ADMIN";
+    boardDetail?.actor?.canManageLabelsTopics ??
+    (boardDetail?.actor?.boardRole === "OWNER" ||
+      boardDetail?.actor?.boardRole === "ADMIN");
+  const canDeleteCards = boardDetail?.actor?.canDeleteCards ?? canWriteBoard;
+  const canMarkCardDone = boardDetail?.actor?.canMarkCardDone ?? canWriteBoard;
 
   const { data: cardLabels = [], refetch: refetchCardLabels } = useQuery({
     queryKey: ["card", card.id, "labels"],
@@ -924,14 +927,14 @@ export const CardItem: React.FC<CardItemProps> = ({
                 <Button
                   variant="destructive"
                   onClick={() => {
-                    if (isReadOnlyBoard) {
+                    if (!canDeleteCards) {
                       toast.error("Bạn không đủ quyền để xoá card");
                       return;
                     }
                     setConfirmDelete(true);
                   }}
                   disabled={deleteCardMutation.isPending}
-                  className={isReadOnlyBoard ? "opacity-50" : undefined}
+                  className={!canDeleteCards ? "opacity-50" : undefined}
                 >
                   <Trash2 className="mr-2 h-4 w-4" />
                   Xoá thẻ
@@ -941,14 +944,14 @@ export const CardItem: React.FC<CardItemProps> = ({
                     type="button"
                     variant={card.isDone ? "default" : "outline"}
                     onClick={() => {
-                      if (isReadOnlyBoard) {
-                        toast.error("Bạn không đủ quyền để cập nhật card");
+                      if (!canMarkCardDone) {
+                        toast.error("Bạn không đủ quyền để đánh dấu Done");
                         return;
                       }
                       setDoneMutation.mutate(!card.isDone);
                     }}
                     disabled={setDoneMutation.isPending}
-                    className={`${card.isDone ? "bg-emerald-600 text-white hover:bg-emerald-700" : ""} ${isReadOnlyBoard ? "opacity-50" : ""}`}
+                    className={`${card.isDone ? "bg-emerald-600 text-white hover:bg-emerald-700" : ""} ${!canMarkCardDone ? "opacity-50" : ""}`}
                     title="Hoàn thành"
                   >
                     Done

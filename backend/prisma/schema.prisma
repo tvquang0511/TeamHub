@@ -146,6 +146,7 @@ model workspaces {
   description String?
 
   backgroundImageUrl String? @map("background_image_url")
+  permissions        Json?   @map("permissions")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")

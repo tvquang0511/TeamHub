@@ -19,12 +19,14 @@ interface BoardFilterBarProps {
   board: BoardDetail;
   filters: BoardFilterState;
   onFilterChange: (filters: BoardFilterState) => void;
+  rightSlot?: React.ReactNode;
 }
 
 export const BoardFilterBar: React.FC<BoardFilterBarProps> = ({
   board,
   filters,
   onFilterChange,
+  rightSlot,
 }) => {
   const members = board.members ?? [];
   const labels = board.labels ?? [];
@@ -232,6 +234,12 @@ export const BoardFilterBar: React.FC<BoardFilterBarProps> = ({
           <X className="mr-1 h-3.5 w-3.5" />
           Xóa bộ lọc
         </Button>
+      ) : null}
+
+      {rightSlot ? (
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {rightSlot}
+        </div>
       ) : null}
     </div>
   );

@@ -101,6 +101,8 @@ const mapCard = (c: any): Card => ({
   dueAt: c.dueAt ?? undefined,
   isDone: c.isDone ?? undefined,
   doneAt: c.doneAt ?? null,
+  isCanceled: c.isCanceled ?? false,
+  canceledAt: c.canceledAt ?? null,
   estimatedHours: c.estimatedHours !== undefined ? c.estimatedHours : null,
   loggedSeconds: c.loggedSeconds ?? 0,
   timerStartedAt: c.timerStartedAt ?? null,

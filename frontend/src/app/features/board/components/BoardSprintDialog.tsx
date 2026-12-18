@@ -47,15 +47,16 @@ export function BoardSprintDialog(props: {
   );
 
   const unassignedUndoneCount = useMemo(
-    () => allCards.filter((c) => !c.isDone && !c.sprintId).length,
+    () => allCards.filter((c) => !c.isDone && !c.isCanceled && !c.sprintId).length,
     [allCards],
   );
 
   const activeSprintStats = useMemo(() => {
-    if (!activeSprint) return { done: 0, undone: 0 };
+    if (!activeSprint) return { done: 0, canceled: 0, undone: 0 };
     const inSprint = allCards.filter((c) => c.sprintId === activeSprint.id);
     const done = inSprint.filter((c) => c.isDone).length;
-    return { done, undone: inSprint.length - done };
+    const canceled = inSprint.filter((c) => c.isCanceled).length;
+    return { done, canceled, undone: inSprint.length - done - canceled };
   }, [allCards, activeSprint]);
 
   const defaultStartStr = useMemo(() => {
@@ -171,8 +172,14 @@ export function BoardSprintDialog(props: {
                 <span className="text-muted-foreground">Task đã Done (giữ ở Sprint cũ):</span>
                 <span className="font-semibold text-emerald-700">{activeSprintStats.done}</span>
               </div>
+              {activeSprintStats.canceled > 0 ? (
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Task đã Cancel (giữ ở Sprint cũ):</span>
+                  <span className="font-semibold text-rose-600">{activeSprintStats.canceled}</span>
+                </div>
+              ) : null}
               <div className="flex justify-between">
-                <span className="text-muted-foreground">Task chưa Done:</span>
+                <span className="text-muted-foreground">Task chưa Done (sẽ đẩy sang Sprint mới):</span>
                 <span className="font-semibold text-amber-700">{activeSprintStats.undone}</span>
               </div>
             </div>

@@ -358,89 +358,83 @@ export const BoardPage: React.FC = () => {
           }
         />
 
-        {boardSprints.length > 0 ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/15 bg-black/25 px-6 py-2 text-white backdrop-blur-xs">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <span className="text-xs font-semibold uppercase tracking-wide text-white/80">
-                Sprint:
-              </span>
-              <Select
-                value={effectiveSprintFilter}
-                onValueChange={(val) => setSelectedSprintFilter(val)}
-              >
-                <SelectTrigger className="h-8 w-64 border-white/25 bg-white/15 text-xs font-medium text-white">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {boardSprints.map((s) => (
-                    <SelectItem key={s.id} value={s.id}>
-                      {s.name} ({format(new Date(s.startDate), "dd/MM")} –{" "}
-                      {format(new Date(s.endDate), "dd/MM")})
-                      {s.status === "ACTIVE" ? " · Đang chạy" : " · Đã xong"}
-                    </SelectItem>
-                  ))}
-                  <SelectItem value="__backlog__">Chưa gán Sprint (Backlog)</SelectItem>
-                  <SelectItem value="__all__">Tất cả task trong board</SelectItem>
-                </SelectContent>
-              </Select>
-
-              {viewingSprint && viewingSprintProgress ? (
-                <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-medium">
-                  {viewingSprintProgress.done}/{viewingSprintProgress.total} Done
-                </span>
-              ) : null}
-
-              {viewingSprint && viewingSprint.status === "COMPLETED" ? (
-                <span className="rounded-full bg-amber-500/80 px-2.5 py-0.5 text-xs font-medium text-white">
-                  Đang xem lịch sử Sprint cũ
-                </span>
-              ) : null}
-            </div>
-
-            <div className="flex items-center gap-2">
-              {activeSprint && effectiveSprintFilter !== activeSprint.id ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  className="h-7 text-xs"
-                  onClick={() => setSelectedSprintFilter(activeSprint.id)}
-                >
-                  Về Sprint hiện tại
-                </Button>
-              ) : null}
-
-              {canManageSprints ? (
-                activeSprint ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    className="h-7 text-xs"
-                    onClick={() => setSprintDialogState({ open: true, mode: "complete" })}
-                  >
-                    Kết thúc & tạo Sprint mới
-                  </Button>
-                ) : (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    className="h-7 text-xs"
-                    onClick={() => setSprintDialogState({ open: true, mode: "create" })}
-                  >
-                    Tạo Sprint mới
-                  </Button>
-                )
-              ) : null}
-            </div>
-          </div>
-        ) : null}
-
         <BoardFilterBar
           board={boardDetail}
           filters={filters}
           onFilterChange={setFilters}
+          rightSlot={
+            boardSprints.length > 0 ? (
+              <>
+                <Select
+                  value={effectiveSprintFilter}
+                  onValueChange={(val) => setSelectedSprintFilter(val)}
+                >
+                  <SelectTrigger className="h-8 w-56 bg-background text-xs font-medium">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {boardSprints.map((s) => (
+                      <SelectItem key={s.id} value={s.id}>
+                        {s.name} ({format(new Date(s.startDate), "dd/MM")} –{" "}
+                        {format(new Date(s.endDate), "dd/MM")})
+                        {s.status === "ACTIVE" ? " · Đang chạy" : " · Đã xong"}
+                      </SelectItem>
+                    ))}
+                    <SelectItem value="__backlog__">Chưa gán Sprint (Backlog)</SelectItem>
+                    <SelectItem value="__all__">Tất cả task</SelectItem>
+                  </SelectContent>
+                </Select>
+
+                {viewingSprint && viewingSprintProgress ? (
+                  <span className="rounded-md border bg-muted/60 px-2 py-1 text-[11px] font-medium text-foreground">
+                    {viewingSprintProgress.done}/{viewingSprintProgress.total} Done
+                  </span>
+                ) : null}
+
+                {viewingSprint && viewingSprint.status === "COMPLETED" ? (
+                  <span className="rounded-md bg-amber-500/15 px-2 py-1 text-[11px] font-medium text-amber-700 border border-amber-500/30">
+                    Sprint cũ
+                  </span>
+                ) : null}
+
+                {activeSprint && effectiveSprintFilter !== activeSprint.id ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-8 text-xs"
+                    onClick={() => setSelectedSprintFilter(activeSprint.id)}
+                  >
+                    Sprint hiện tại
+                  </Button>
+                ) : null}
+
+                {canManageSprints ? (
+                  activeSprint ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      className="h-8 text-xs"
+                      onClick={() => setSprintDialogState({ open: true, mode: "complete" })}
+                    >
+                      Kết thúc & tạo mới
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      className="h-8 text-xs"
+                      onClick={() => setSprintDialogState({ open: true, mode: "create" })}
+                    >
+                      Tạo Sprint mới
+                    </Button>
+                  )
+                ) : null}
+              </>
+            ) : null
+          }
         />
 
         {viewMode === "kanban" ? (

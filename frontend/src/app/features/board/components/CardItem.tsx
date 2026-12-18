@@ -207,8 +207,13 @@ export const CardItem: React.FC<CardItemProps> = ({
   }), [card.id, canWriteBoard, onCardDropped]);
 
   const updateCardMutation = useMutation({
-    mutationFn: (data: { title?: string; description?: string; topicId?: string | null; sprintId?: string | null }) =>
-      cardsApi.update(card.id, data),
+    mutationFn: (data: {
+      title?: string;
+      description?: string;
+      topicId?: string | null;
+      sprintId?: string | null;
+      isCanceled?: boolean;
+    }) => cardsApi.update(card.id, data),
     onMutate: async (data) => {
       const key = ["board", boardId, "detail"] as const;
       await queryClient.cancelQueries({ queryKey: key });
@@ -233,6 +238,8 @@ export const CardItem: React.FC<CardItemProps> = ({
                 topicId: data.topicId === undefined ? c.topicId : data.topicId,
                 topic: nextTopic === undefined ? c.topic : nextTopic,
                 sprintId: data.sprintId === undefined ? c.sprintId : data.sprintId,
+                isCanceled: data.isCanceled === undefined ? c.isCanceled : data.isCanceled,
+                isDone: data.isCanceled === true ? false : c.isDone,
                 updatedAt: new Date().toISOString(),
               }
             : c
@@ -531,10 +538,12 @@ export const CardItem: React.FC<CardItemProps> = ({
         ) : null}
 
         <div className="flex items-start justify-between gap-2">
-          <p className="text-sm font-medium leading-5">{card.title}</p>
+          <p className={`text-sm font-medium leading-5 ${card.isCanceled ? "line-through opacity-75" : ""}`}>
+            {card.title}
+          </p>
         </div>
 
-        {(card.dueAt || (card.checklistTotal ?? 0) > 0 || card.isDone || (card.loggedSeconds || 0) > 0 || card.timerStartedAt) ? (
+        {(card.dueAt || (card.checklistTotal ?? 0) > 0 || card.isDone || card.isCanceled || (card.loggedSeconds || 0) > 0 || card.timerStartedAt) ? (
           <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
             {card.isDone ? (
               <span
@@ -546,6 +555,17 @@ export const CardItem: React.FC<CardItemProps> = ({
               >
                 <Check className="h-3 w-3" />
                 Done
+              </span>
+            ) : null}
+            {card.isCanceled ? (
+              <span
+                className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-medium ${
+                  hasTopicColor
+                    ? metaBadgeClass
+                    : "bg-rose-50 text-rose-700"
+                }`}
+              >
+                Cancel
               </span>
             ) : null}
             {card.dueAt ? (
@@ -940,6 +960,22 @@ export const CardItem: React.FC<CardItemProps> = ({
                   Xoá thẻ
                 </Button>
                 <div className="flex gap-2">
+                  <Button
+                    type="button"
+                    variant={card.isCanceled ? "default" : "outline"}
+                    onClick={() => {
+                      if (!canMarkCardDone) {
+                        toast.error("Bạn không đủ quyền để đổi trạng thái Cancel");
+                        return;
+                      }
+                      updateCardMutation.mutate({ isCanceled: !card.isCanceled });
+                    }}
+                    disabled={updateCardMutation.isPending}
+                    className={`${card.isCanceled ? "bg-rose-600 text-white hover:bg-rose-700" : ""} ${!canMarkCardDone ? "opacity-50" : ""}`}
+                    title="Huỷ thẻ (không chuyển sang Sprint mới)"
+                  >
+                    Cancel
+                  </Button>
                   <Button
                     type="button"
                     variant={card.isDone ? "default" : "outline"}

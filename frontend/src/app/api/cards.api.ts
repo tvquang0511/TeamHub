@@ -48,6 +48,8 @@ const mapCard = (c: any): Card => ({
   dueAt: c.dueAt ?? undefined,
   isDone: c.isDone ?? undefined,
   doneAt: c.doneAt ?? null,
+  isCanceled: c.isCanceled ?? false,
+  canceledAt: c.canceledAt ?? null,
   estimatedHours: c.estimatedHours !== undefined ? c.estimatedHours : null,
   loggedSeconds: c.loggedSeconds ?? 0,
   timerStartedAt: c.timerStartedAt ?? null,
@@ -94,6 +96,7 @@ export const cardsApi = {
       description: data.description,
       dueAt: data.dueAt === undefined ? data.dueDate : data.dueAt,
       isDone: data.isDone,
+      isCanceled: data.isCanceled,
       topicId: data.topicId,
       sprintId: data.sprintId,
     });

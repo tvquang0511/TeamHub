@@ -182,6 +182,8 @@ export interface Card {
   dueAt?: string;
   isDone?: boolean;
   doneAt?: string | null;
+  isCanceled?: boolean;
+  canceledAt?: string | null;
   checklistTotal?: number;
   checklistDone?: number;
   labels?: Label[];
@@ -293,6 +295,7 @@ export interface UpdateCardRequest {
   dueDate?: string;
   dueAt?: string | null;
   isDone?: boolean;
+  isCanceled?: boolean;
   topicId?: string | null;
   sprintId?: string | null;
 }

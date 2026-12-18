@@ -22,9 +22,17 @@ export const workspacesRepo = {
 
   updateWorkspace(
     id: string,
-    data: { name?: string; description?: string | null; backgroundImageUrl?: string | null },
+    data: { name?: string; description?: string | null; backgroundImageUrl?: string | null; permissions?: any },
   ) {
     return prisma.workspaces.update({ where: { id }, data });
+  },
+
+  async listBoardIds(workspaceId: string): Promise<string[]> {
+    const rows = await prisma.boards.findMany({
+      where: { workspaceId },
+      select: { id: true },
+    });
+    return rows.map((r) => r.id);
   },
 
   deleteWorkspace(id: string) {

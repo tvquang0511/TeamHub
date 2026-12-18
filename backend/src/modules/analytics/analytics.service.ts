@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { ApiError } from "../../common/errors/ApiError";
+import { getWorkspacePermissions, hasBoardPermission, hasWorkspacePermission } from "../../common/permissions/workspacePermissions";
 import prisma from "../../infrastructure/database/prisma";
 import env from "../../config/env";
 import { cacheGetJson, cacheKey, cacheSetJson, getAnalyticsCacheVersion } from "../../infrastructure/redis/redisCache";
@@ -136,11 +137,20 @@ export class AnalyticsService {
       throw new ApiError(403, "WORKSPACE_FORBIDDEN", "You are not a member of this workspace");
     }
 
-    if (board.visibility !== "WORKSPACE") {
-      const boardMember = await boardsRepo.isBoardMember(boardId, userId);
-      if (!boardMember && wsMembership.role !== "OWNER" && wsMembership.role !== "ADMIN") {
-        throw new ApiError(403, "BOARD_FORBIDDEN", "You are not a member of this board");
+    const [boardMember, policy] = await Promise.all([
+      boardsRepo.isBoardMember(boardId, userId),
+      getWorkspacePermissions(board.workspaceId),
+    ]);
+
+    if (boardMember) {
+      if (!hasBoardPermission(policy, boardMember.role, "board.viewAnalytics")) {
+        throw new ApiError(403, "BOARD_FORBIDDEN", "Insufficient permission to view board analytics");
       }
+    } else if (
+      board.visibility !== "WORKSPACE" &&
+      !hasWorkspacePermission(policy, wsMembership.role, "ws.viewPrivateBoards")
+    ) {
+      throw new ApiError(403, "BOARD_FORBIDDEN", "You are not a member of this board");
     }
 
     const tzOffsetMin = query.tzOffsetMinutes ?? 0;
@@ -257,11 +267,20 @@ export class AnalyticsService {
       throw new ApiError(403, "WORKSPACE_FORBIDDEN", "You are not a member of this workspace");
     }
 
-    if (board.visibility !== "WORKSPACE") {
-      const boardMember = await boardsRepo.isBoardMember(boardId, userId);
-      if (!boardMember && wsMembership.role !== "OWNER" && wsMembership.role !== "ADMIN") {
-        throw new ApiError(403, "BOARD_FORBIDDEN", "You are not a member of this board");
+    const [boardMember, policy] = await Promise.all([
+      boardsRepo.isBoardMember(boardId, userId),
+      getWorkspacePermissions(board.workspaceId),
+    ]);
+
+    if (boardMember) {
+      if (!hasBoardPermission(policy, boardMember.role, "board.viewAnalytics")) {
+        throw new ApiError(403, "BOARD_FORBIDDEN", "Insufficient permission to view board analytics");
       }
+    } else if (
+      board.visibility !== "WORKSPACE" &&
+      !hasWorkspacePermission(policy, wsMembership.role, "ws.viewPrivateBoards")
+    ) {
+      throw new ApiError(403, "BOARD_FORBIDDEN", "You are not a member of this board");
     }
 
     const range = query.range ?? "7d";

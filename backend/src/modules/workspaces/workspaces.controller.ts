@@ -86,3 +86,15 @@ export const commitWorkspaceBackgroundUpload = async (req: Request, res: Respons
   const result = await workspacesService.commitBackgroundUpload(req.user!.id, workspaceId, req.body);
   return res.json(result);
 };
+
+export const getWorkspacePermissionsHandler = async (req: Request, res: Response) => {
+  const { id: workspaceId } = idParamSchema.parse(req.params);
+  const result = await workspacesService.getPermissions(req.user!.id, workspaceId);
+  return res.json(result);
+};
+
+export const updateWorkspacePermissionsHandler = async (req: Request, res: Response) => {
+  const { id: workspaceId } = idParamSchema.parse(req.params);
+  const result = await workspacesService.updatePermissions(req.user!.id, workspaceId, req.body);
+  return res.json(result);
+};

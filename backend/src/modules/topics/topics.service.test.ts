@@ -17,6 +17,15 @@ vi.mock("../../infrastructure/redis/redisCache", () => ({
   bumpBoardCacheVersion: vi.fn(),
 }));
 
+vi.mock("../../common/permissions/workspacePermissions", async (importOriginal) => {
+  const actual = await importOriginal<any>();
+  return {
+    ...actual,
+    getWorkspacePermissions: vi.fn().mockResolvedValue(actual.DEFAULT_WORKSPACE_PERMISSIONS),
+    getBoardWorkspacePermissions: vi.fn().mockResolvedValue(actual.DEFAULT_WORKSPACE_PERMISSIONS),
+  };
+});
+
 describe("Topics Service", () => {
   beforeEach(() => {
     vi.clearAllMocks();

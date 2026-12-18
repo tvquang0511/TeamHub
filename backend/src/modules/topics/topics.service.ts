@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { ApiError } from "../../common/errors/ApiError";
+import { getBoardWorkspacePermissions, hasBoardPermission } from "../../common/permissions/workspacePermissions";
 import { bumpBoardCacheVersion } from "../../infrastructure/redis/redisCache";
 import { topicsRepo } from "./topics.repo";
 
@@ -20,8 +21,11 @@ async function requireBoardAccess(boardId: string, userId: string, requireManage
   if (!membership) {
     throw new ApiError(403, "BOARD_FORBIDDEN", "You are not a member of this board");
   }
-  if (requireManager && membership.role !== "OWNER" && membership.role !== "ADMIN") {
-    throw new ApiError(403, "BOARD_FORBIDDEN", "Insufficient board role to manage topics");
+  if (requireManager) {
+    const policy = await getBoardWorkspacePermissions(boardId);
+    if (!hasBoardPermission(policy, membership.role, "board.manageLabelsTopics")) {
+      throw new ApiError(403, "BOARD_FORBIDDEN", "Insufficient board role to manage topics");
+    }
   }
   return membership;
 }

@@ -14,6 +14,15 @@ vi.mock("../../infrastructure/redis/redisCache", () => ({
   getAnalyticsCacheVersion: vi.fn().mockResolvedValue(1),
 }));
 
+vi.mock("../../common/permissions/workspacePermissions", async (importOriginal) => {
+  const actual = await importOriginal<any>();
+  return {
+    ...actual,
+    getWorkspacePermissions: vi.fn().mockResolvedValue(actual.DEFAULT_WORKSPACE_PERMISSIONS),
+    getBoardWorkspacePermissions: vi.fn().mockResolvedValue(actual.DEFAULT_WORKSPACE_PERMISSIONS),
+  };
+});
+
 vi.mock("../boards/boards.repo", () => ({
   boardsRepo: {
     findById: vi.fn(),

@@ -1,4 +1,5 @@
 import { ApiError } from '../../common/errors/ApiError';
+import { getWorkspacePermissions, hasWorkspacePermission } from '../../common/permissions/workspacePermissions';
 import { invitesRepo } from './invites.repo';
 import crypto from 'crypto';
 
@@ -91,8 +92,9 @@ export const invitesService = {
   ) {
     const membership = await invitesRepo.findMembership(workspaceId, userId);
     if (!membership) throw new ApiError(403, 'WORKSPACE_FORBIDDEN', 'Not a workspace member');
-    if (membership.role !== 'OWNER' && membership.role !== 'ADMIN') {
-      throw new ApiError(403, 'WORKSPACE_FORBIDDEN', 'Insufficient workspace role');
+    const policy = await getWorkspacePermissions(workspaceId);
+    if (!hasWorkspacePermission(policy, membership.role, 'ws.inviteMembers')) {
+      throw new ApiError(403, 'WORKSPACE_FORBIDDEN', 'Insufficient workspace permission to invite members');
     }
 
     const expiresAt = input.expiresAt
@@ -149,8 +151,9 @@ export const invitesService = {
   async listWorkspaceInvites(userId: string, workspaceId: string) {
     const membership = await invitesRepo.findMembership(workspaceId, userId);
     if (!membership) throw new ApiError(403, 'WORKSPACE_FORBIDDEN', 'Not a workspace member');
-    if (membership.role !== 'OWNER' && membership.role !== 'ADMIN') {
-      throw new ApiError(403, 'WORKSPACE_FORBIDDEN', 'Insufficient workspace role');
+    const policy = await getWorkspacePermissions(workspaceId);
+    if (!hasWorkspacePermission(policy, membership.role, 'ws.inviteMembers')) {
+      throw new ApiError(403, 'WORKSPACE_FORBIDDEN', 'Insufficient workspace permission to invite members');
     }
 
     const invites = await invitesRepo.listWorkspaceInvites(workspaceId);
@@ -162,8 +165,9 @@ export const invitesService = {
   async revokeWorkspaceInvite(userId: string, workspaceId: string, inviteId: string) {
     const membership = await invitesRepo.findMembership(workspaceId, userId);
     if (!membership) throw new ApiError(403, 'WORKSPACE_FORBIDDEN', 'Not a workspace member');
-    if (membership.role !== 'OWNER' && membership.role !== 'ADMIN') {
-      throw new ApiError(403, 'WORKSPACE_FORBIDDEN', 'Insufficient workspace role');
+    const policy = await getWorkspacePermissions(workspaceId);
+    if (!hasWorkspacePermission(policy, membership.role, 'ws.inviteMembers')) {
+      throw new ApiError(403, 'WORKSPACE_FORBIDDEN', 'Insufficient workspace permission to invite members');
     }
 
     const invite = await invitesRepo.findWorkspaceInviteById(inviteId);

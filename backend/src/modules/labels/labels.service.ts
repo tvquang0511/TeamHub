@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { ApiError } from "../../common/errors/ApiError";
+import { getBoardWorkspacePermissions, hasBoardPermission } from "../../common/permissions/workspacePermissions";
 import { bumpBoardCacheVersion } from "../../infrastructure/redis/redisCache";
 import { labelsRepo } from "./labels.repo";
 
@@ -34,8 +35,8 @@ export class LabelsService {
       throw new ApiError(403, "BOARD_FORBIDDEN", "You are not a member of this board");
     }
 
-    // Policy choice: only board OWNER/ADMIN can create/edit/delete labels.
-    if (membership.role !== "OWNER" && membership.role !== "ADMIN") {
+    const policy = await getBoardWorkspacePermissions(input.boardId);
+    if (!hasBoardPermission(policy, membership.role, "board.manageLabelsTopics")) {
       throw new ApiError(403, "BOARD_FORBIDDEN", "Insufficient board role to manage labels");
     }
 
@@ -57,7 +58,8 @@ export class LabelsService {
     if (!membership) {
       throw new ApiError(403, "BOARD_FORBIDDEN", "You are not a member of this board");
     }
-    if (membership.role !== "OWNER" && membership.role !== "ADMIN") {
+    const policy = await getBoardWorkspacePermissions(existing.boardId);
+    if (!hasBoardPermission(policy, membership.role, "board.manageLabelsTopics")) {
       throw new ApiError(403, "BOARD_FORBIDDEN", "Insufficient board role to manage labels");
     }
 
@@ -79,7 +81,8 @@ export class LabelsService {
     if (!membership) {
       throw new ApiError(403, "BOARD_FORBIDDEN", "You are not a member of this board");
     }
-    if (membership.role !== "OWNER" && membership.role !== "ADMIN") {
+    const policy = await getBoardWorkspacePermissions(existing.boardId);
+    if (!hasBoardPermission(policy, membership.role, "board.manageLabelsTopics")) {
       throw new ApiError(403, "BOARD_FORBIDDEN", "Insufficient board role to manage labels");
     }
 

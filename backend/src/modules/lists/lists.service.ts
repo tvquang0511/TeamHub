@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 
 import { ApiError } from "../../common/errors/ApiError";
+import { getWorkspacePermissions, hasBoardPermission } from "../../common/permissions/workspacePermissions";
 import { computeBetweenPosition } from "../../common/utils/position";
 import { bumpBoardCacheVersion } from "../../infrastructure/redis/redisCache";
 import { listsRepo } from "./lists.repo";
@@ -32,6 +33,10 @@ export class ListsService {
     if (!boardMember) {
       // WORKSPACE boards are readable by workspace members, but write operations require board membership.
       throw new ApiError(403, "BOARD_FORBIDDEN", "Board is read-only for non-members");
+    }
+    const policy = await getWorkspacePermissions(board.workspaceId);
+    if (!hasBoardPermission(policy, boardMember.role, "board.manageLists")) {
+      throw new ApiError(403, "BOARD_FORBIDDEN", "Insufficient permission to create lists");
     }
 
     const list = await listsRepo.create({
@@ -100,6 +105,10 @@ export class ListsService {
     if (!boardMember) {
       throw new ApiError(403, "BOARD_FORBIDDEN", "Board is read-only for non-members");
     }
+    const policy = await getWorkspacePermissions(existing.board.workspaceId);
+    if (!hasBoardPermission(policy, boardMember.role, "board.manageLists")) {
+      throw new ApiError(403, "BOARD_FORBIDDEN", "Insufficient permission to manage lists");
+    }
 
     const archivedAt = input.archived === undefined ? undefined : input.archived ? new Date() : null;
 
@@ -139,6 +148,10 @@ export class ListsService {
     if (!boardMember) {
       throw new ApiError(403, "BOARD_FORBIDDEN", "Board is read-only for non-members");
     }
+    const policy = await getWorkspacePermissions(existing.board.workspaceId);
+    if (!hasBoardPermission(policy, boardMember.role, "board.manageLists")) {
+      throw new ApiError(403, "BOARD_FORBIDDEN", "Insufficient permission to reorder lists");
+    }
 
     const prev = input.prevId ? await listsRepo.findListPosition(input.prevId) : null;
     const next = input.nextId ? await listsRepo.findListPosition(input.nextId) : null;
@@ -170,6 +183,10 @@ export class ListsService {
     const boardMember = await listsRepo.isBoardMember(existing.boardId, userId);
     if (!boardMember) {
       throw new ApiError(403, "BOARD_FORBIDDEN", "Board is read-only for non-members");
+    }
+    const policy = await getWorkspacePermissions(existing.board.workspaceId);
+    if (!hasBoardPermission(policy, boardMember.role, "board.deleteLists")) {
+      throw new ApiError(403, "BOARD_FORBIDDEN", "Insufficient permission to delete lists");
     }
 
     // Soft delete list

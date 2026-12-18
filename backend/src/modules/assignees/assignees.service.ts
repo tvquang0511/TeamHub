@@ -1,4 +1,5 @@
 import { ApiError } from "../../common/errors/ApiError";
+import { getWorkspacePermissions, hasBoardPermission } from "../../common/permissions/workspacePermissions";
 import { boardsRepo } from "../boards/boards.repo";
 import { cardsRepo } from "../cards/cards.repo";
 import { activitiesRepo } from "../activities/activities.repo";
@@ -89,8 +90,9 @@ export class AssigneesService {
   async addByAdmin(actorId: string, cardId: string, targetUserId: string) {
     const { card, boardMember } = await this.assertCardAndMembership(actorId, cardId);
 
-    if (boardMember.role !== "OWNER" && boardMember.role !== "ADMIN") {
-      throw new ApiError(403, "BOARD_FORBIDDEN", "Only board OWNER/ADMIN can assign others");
+    const policy = await getWorkspacePermissions(card.list.board.workspaceId);
+    if (!hasBoardPermission(policy, boardMember.role, "board.manageAssignees")) {
+      throw new ApiError(403, "BOARD_FORBIDDEN", "Insufficient permission to assign others");
     }
 
     // Ensure target is board member
@@ -136,8 +138,9 @@ export class AssigneesService {
   async kickByAdmin(actorId: string, cardId: string, targetUserId: string) {
     const { card, boardMember } = await this.assertCardAndMembership(actorId, cardId);
 
-    if (boardMember.role !== "OWNER" && boardMember.role !== "ADMIN") {
-      throw new ApiError(403, "BOARD_FORBIDDEN", "Only board OWNER/ADMIN can remove others");
+    const policy = await getWorkspacePermissions(card.list.board.workspaceId);
+    if (!hasBoardPermission(policy, boardMember.role, "board.manageAssignees")) {
+      throw new ApiError(403, "BOARD_FORBIDDEN", "Insufficient permission to remove others");
     }
 
     // If user isn't assigned, treat as ok

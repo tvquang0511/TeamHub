@@ -3,6 +3,7 @@ import { z } from "zod";
 import prisma from "../../infrastructure/database/prisma";
 
 import { ApiError } from "../../common/errors/ApiError";
+import { getWorkspacePermissions, hasBoardPermission } from "../../common/permissions/workspacePermissions";
 import { computeBetweenPosition } from "../../common/utils/position";
 import env from "../../config/env";
 import {
@@ -65,6 +66,10 @@ export class CardsService {
     if (!boardMember) {
       // WORKSPACE boards are readable by workspace members, but write operations require board membership.
       throw new ApiError(403, "BOARD_FORBIDDEN", "Board is read-only for non-members");
+    }
+    const policy = await getWorkspacePermissions(list.board.workspaceId);
+    if (!hasBoardPermission(policy, boardMember.role, "board.manageCards")) {
+      throw new ApiError(403, "BOARD_FORBIDDEN", "Insufficient permission to create cards");
     }
 
     if (input.sprintId) {
@@ -162,6 +167,26 @@ export class CardsService {
     const boardMember = await cardsRepo.isBoardMember(existing.list.board.id, userId);
     if (!boardMember) {
       throw new ApiError(403, "BOARD_FORBIDDEN", "Board is read-only for non-members");
+    }
+    const policy = await getWorkspacePermissions(existingWorkspaceId);
+    if (input.isDone !== undefined && input.isDone !== existing.isDone) {
+      if (!hasBoardPermission(policy, boardMember.role, "board.markCardDone")) {
+        throw new ApiError(403, "BOARD_FORBIDDEN", "Insufficient permission to mark card done");
+      }
+    }
+    const hasOtherUpdates =
+      input.title !== undefined ||
+      input.description !== undefined ||
+      input.dueAt !== undefined ||
+      input.position !== undefined ||
+      input.listId !== undefined ||
+      input.topicId !== undefined ||
+      input.sprintId !== undefined;
+    if (hasOtherUpdates && !hasBoardPermission(policy, boardMember.role, "board.manageCards")) {
+      throw new ApiError(403, "BOARD_FORBIDDEN", "Insufficient permission to update cards");
+    }
+    if (input.archived === true && !hasBoardPermission(policy, boardMember.role, "board.deleteCards")) {
+      throw new ApiError(403, "BOARD_FORBIDDEN", "Insufficient permission to delete cards");
     }
 
     let nextListId: string | undefined = undefined;
@@ -422,6 +447,10 @@ export class CardsService {
     const boardMember = await cardsRepo.isBoardMember(existing.list.board.id, userId);
     if (!boardMember) {
       throw new ApiError(403, "BOARD_FORBIDDEN", "Board is read-only for non-members");
+    }
+    const policy = await getWorkspacePermissions(workspaceId);
+    if (!hasBoardPermission(policy, boardMember.role, "board.deleteCards")) {
+      throw new ApiError(403, "BOARD_FORBIDDEN", "Insufficient permission to delete cards");
     }
 
     await cardsRepo.update(cardId, { archivedAt: new Date() });
@@ -699,6 +728,11 @@ export class CardsService {
 
   async generateAiBreakdown(userId: string, cardId: string) {
     const card = await this.assertCanWriteCard(userId, cardId);
+    const boardMember = await cardsRepo.isBoardMember(card.list.board.id, userId);
+    const policy = await getWorkspacePermissions(card.list.board.workspaceId);
+    if (!hasBoardPermission(policy, boardMember?.role, "board.useAiBreakdown")) {
+      throw new ApiError(403, "BOARD_FORBIDDEN", "Insufficient permission to use AI Breakdown");
+    }
 
     // Call AI Service (Modular Provider Architecture)
     const { subtasks: subtaskTitles, provider, fallbackErrors } = await aiService.generateSubtasks(card.title, card.description);

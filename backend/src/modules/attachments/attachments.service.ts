@@ -2,6 +2,7 @@ import { z } from "zod";
 import { activity_type } from "@prisma/client";
 
 import { ApiError } from "../../common/errors/ApiError";
+import { getWorkspacePermissions, hasBoardPermission } from "../../common/permissions/workspacePermissions";
 import { activitiesRepo } from "../activities/activities.repo";
 import { attachmentsRepo } from "./attachments.repo";
 import { cardsRepo } from "../cards/cards.repo";
@@ -46,6 +47,10 @@ export class AttachmentsService {
 
     const boardMember = await cardsRepo.isBoardMember(card.list.board.id, userId);
     if (!boardMember) throw new ApiError(403, "BOARD_FORBIDDEN", "Board is read-only for non-members");
+    const policy = await getWorkspacePermissions(workspaceId);
+    if (!hasBoardPermission(policy, boardMember.role, "board.manageAttachments")) {
+      throw new ApiError(403, "BOARD_FORBIDDEN", "Insufficient permission to manage attachments");
+    }
 
     return { card };
   }

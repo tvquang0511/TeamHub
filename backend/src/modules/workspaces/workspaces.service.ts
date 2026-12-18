@@ -5,6 +5,16 @@ import { workspace_member_role } from '@prisma/client';
 import env from '../../config/env';
 import { presignPutObject, buildPublicStorageUrl } from '../../infrastructure/storage';
 import { enqueueDeleteObject } from "../../infrastructure/queue/blobs.queue";
+import { bumpBoardCacheVersion } from "../../infrastructure/redis/redisCache";
+import {
+  DEFAULT_WORKSPACE_PERMISSIONS,
+  applyWorkspacePermissionsUpdate,
+  getWorkspacePermissions,
+  hasWorkspacePermission,
+  invalidateWorkspacePermissionsCache,
+  resolveWorkspacePermissions,
+  updateWorkspacePermissionsSchema,
+} from "../../common/permissions/workspacePermissions";
 
 export const createWorkspaceInputSchema = z.object({
   name: z.string().min(1).max(200),
@@ -79,10 +89,76 @@ export const workspacesService = {
       throw new ApiError(404, 'WORKSPACE_NOT_FOUND', 'Workspace not found');
     }
 
-    return { workspace: publicWorkspace(ws) };
+    const policy = resolveWorkspacePermissions((ws as any).permissions);
+    const actor = {
+      role: membership.role,
+      isOwner: membership.role === 'OWNER',
+      canCreateBoard: hasWorkspacePermission(policy, membership.role, 'ws.createBoard'),
+      canDeleteBoard: hasWorkspacePermission(policy, membership.role, 'ws.deleteBoard'),
+      canInviteMembers: hasWorkspacePermission(policy, membership.role, 'ws.inviteMembers'),
+      canManageMembers: hasWorkspacePermission(policy, membership.role, 'ws.manageMembers'),
+      canUpdateSettings: hasWorkspacePermission(policy, membership.role, 'ws.updateSettings'),
+      canManagePermissions: hasWorkspacePermission(policy, membership.role, 'ws.managePermissions'),
+    };
+
+    return { workspace: publicWorkspace(ws), actor };
+  },
+
+  async getPermissions(userId: string, workspaceId: string) {
+    const membership = await workspacesRepo.findMembership(workspaceId, userId);
+    if (!membership) {
+      throw new ApiError(403, 'WORKSPACE_FORBIDDEN', 'Not a workspace member');
+    }
+
+    const policy = await getWorkspacePermissions(workspaceId);
+    return {
+      permissions: policy,
+      defaults: DEFAULT_WORKSPACE_PERMISSIONS,
+      actor: {
+        role: membership.role,
+        canManagePermissions: hasWorkspacePermission(policy, membership.role, 'ws.managePermissions'),
+        canEditWorkspaceAdmin: membership.role === 'OWNER',
+      },
+    };
+  },
+
+  async updatePermissions(actorId: string, workspaceId: string, rawBody: unknown) {
+    const membership = await workspacesRepo.findMembership(workspaceId, actorId);
+    if (!membership) {
+      throw new ApiError(403, 'WORKSPACE_FORBIDDEN', 'Not a workspace member');
+    }
+
+    const current = await getWorkspacePermissions(workspaceId);
+    if (!hasWorkspacePermission(current, membership.role, 'ws.managePermissions')) {
+      throw new ApiError(403, 'WORKSPACE_FORBIDDEN', 'Insufficient permission to manage workspace permissions');
+    }
+
+    const patch = updateWorkspacePermissionsSchema.parse(rawBody);
+    const next = applyWorkspacePermissionsUpdate(current, patch, membership.role);
+
+    await workspacesRepo.updateWorkspace(workspaceId, { permissions: next });
+    await invalidateWorkspacePermissionsCache(workspaceId);
+
+    const boardIds = await workspacesRepo.listBoardIds(workspaceId);
+    await Promise.all(boardIds.map((bid) => bumpBoardCacheVersion(bid)));
+
+    return {
+      permissions: next,
+      actor: {
+        role: membership.role,
+        canManagePermissions: hasWorkspacePermission(next, membership.role, 'ws.managePermissions'),
+        canEditWorkspaceAdmin: membership.role === 'OWNER',
+      },
+    };
   },
 
   async updateWorkspace(actorId: string, workspaceId: string, input: { name?: string; description?: string | null }) {
+    const membership = await workspacesRepo.findMembership(workspaceId, actorId);
+    if (!membership) throw new ApiError(403, 'WORKSPACE_FORBIDDEN', 'Not a workspace member');
+    const policy = await getWorkspacePermissions(workspaceId);
+    if (!hasWorkspacePermission(policy, membership.role, 'ws.updateSettings')) {
+      throw new ApiError(403, 'WORKSPACE_FORBIDDEN', 'Insufficient permission to update workspace settings');
+    }
     const ws = await workspacesRepo.updateWorkspace(workspaceId, input);
     return { workspace: publicWorkspace(ws) };
   },
@@ -117,6 +193,13 @@ export const workspacesService = {
     targetUserId: string,
     role: Extract<workspace_member_role, 'ADMIN' | 'MEMBER'>,
   ) {
+    const actorMembership = await workspacesRepo.findMembership(workspaceId, actorId);
+    if (!actorMembership) throw new ApiError(403, 'WORKSPACE_FORBIDDEN', 'Not a workspace member');
+    const policy = await getWorkspacePermissions(workspaceId);
+    if (!hasWorkspacePermission(policy, actorMembership.role, 'ws.manageMembers')) {
+      throw new ApiError(403, 'WORKSPACE_FORBIDDEN', 'Insufficient permission to manage workspace members');
+    }
+
     const target = await workspacesRepo.findMembership(workspaceId, targetUserId);
     if (!target) throw new ApiError(404, 'WORKSPACE_MEMBER_NOT_FOUND', 'Member not found');
 
@@ -130,6 +213,13 @@ export const workspacesService = {
   },
 
   async removeMember(actorId: string, workspaceId: string, targetUserId: string) {
+    const actorMembership = await workspacesRepo.findMembership(workspaceId, actorId);
+    if (!actorMembership) throw new ApiError(403, 'WORKSPACE_FORBIDDEN', 'Not a workspace member');
+    const policy = await getWorkspacePermissions(workspaceId);
+    if (!hasWorkspacePermission(policy, actorMembership.role, 'ws.manageMembers')) {
+      throw new ApiError(403, 'WORKSPACE_FORBIDDEN', 'Insufficient permission to manage workspace members');
+    }
+
     const target = await workspacesRepo.findMembership(workspaceId, targetUserId);
     if (!target) throw new ApiError(404, 'WORKSPACE_MEMBER_NOT_FOUND', 'Member not found');
 
@@ -157,6 +247,13 @@ export const workspacesService = {
   },
 
   async initBackgroundUpload(actorId: string, workspaceId: string, rawBody: unknown) {
+    const membership = await workspacesRepo.findMembership(workspaceId, actorId);
+    if (!membership) throw new ApiError(403, 'WORKSPACE_FORBIDDEN', 'Not a workspace member');
+    const policy = await getWorkspacePermissions(workspaceId);
+    if (!hasWorkspacePermission(policy, membership.role, 'ws.updateSettings')) {
+      throw new ApiError(403, 'WORKSPACE_FORBIDDEN', 'Insufficient permission to update workspace settings');
+    }
+
     const { fileName, contentType } = workspaceBgInitBodySchema.parse(rawBody);
 
     if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(contentType)) {

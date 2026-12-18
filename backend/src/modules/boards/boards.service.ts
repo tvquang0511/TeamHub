@@ -3,6 +3,12 @@ import { Prisma } from "@prisma/client";
 import prisma from "../../infrastructure/database/prisma";
 
 import { ApiError } from "../../common/errors/ApiError";
+import {
+  getWorkspacePermissions,
+  hasBoardPermission,
+  hasWorkspacePermission,
+  type WorkspacePermissionsConfig,
+} from "../../common/permissions/workspacePermissions";
 import env from "../../config/env";
 import {
   bumpBoardCacheVersion,
@@ -64,35 +70,52 @@ export class BoardsService {
     workspaceRole: "OWNER" | "ADMIN" | "MEMBER";
     boardVisibility: "PRIVATE" | "WORKSPACE";
     boardMemberRole?: "OWNER" | "ADMIN" | "MEMBER";
+    policy: WorkspacePermissionsConfig;
   }) {
     const isBoardMember = Boolean(params.boardMemberRole);
-    const isWorkspaceAdmin = params.workspaceRole === "OWNER" || params.workspaceRole === "ADMIN";
-    const isBoardAdmin = params.boardMemberRole === "OWNER" || params.boardMemberRole === "ADMIN";
+    const { policy, workspaceRole, boardMemberRole } = params;
 
-    // Company safety policy:
-    // - Workspace OWNER/ADMIN may read PRIVATE boards in read-only mode even when not a board member.
-    // - Workspace OWNER/ADMIN may delete (archive) any board in the workspace.
+    const canViewPrivate = hasWorkspacePermission(policy, workspaceRole, "ws.viewPrivateBoards");
     const canReadBoard =
-      params.boardVisibility === "WORKSPACE" || isBoardMember || isWorkspaceAdmin;
-    const canWriteBoard = isBoardMember;
-    const canManageBoardMembers = isBoardAdmin;
-    const canInviteToBoard = isBoardAdmin;
-    const canUpdateBoardSettings = isBoardAdmin;
-    const canDeleteBoard = isBoardAdmin || isWorkspaceAdmin;
+      params.boardVisibility === "WORKSPACE" || isBoardMember || canViewPrivate;
+
+    const canManageCards = hasBoardPermission(policy, boardMemberRole, "board.manageCards");
+    const canDeleteCards = hasBoardPermission(policy, boardMemberRole, "board.deleteCards");
+    const canMarkCardDone = hasBoardPermission(policy, boardMemberRole, "board.markCardDone");
+    const canManageLists = hasBoardPermission(policy, boardMemberRole, "board.manageLists");
+    const canDeleteLists = hasBoardPermission(policy, boardMemberRole, "board.deleteLists");
+    const canManageAssignees = hasBoardPermission(policy, boardMemberRole, "board.manageAssignees");
+    const canManageLabelsTopics = hasBoardPermission(policy, boardMemberRole, "board.manageLabelsTopics");
+    const canManageSprints = hasBoardPermission(policy, boardMemberRole, "board.manageSprints");
+    const canDeleteAnyComment = hasBoardPermission(policy, boardMemberRole, "board.deleteAnyComment");
+    const canManageAttachments = hasBoardPermission(policy, boardMemberRole, "board.manageAttachments");
+    const canExportBoard = hasBoardPermission(policy, boardMemberRole, "board.exportBoard");
+    const canUseAiBreakdown = hasBoardPermission(policy, boardMemberRole, "board.useAiBreakdown");
+    const canViewAnalytics = isBoardMember
+      ? hasBoardPermission(policy, boardMemberRole, "board.viewAnalytics")
+      : canViewPrivate;
+
+    const canWriteBoard = isBoardMember && canManageCards;
+    const canManageBoardMembers = hasBoardPermission(policy, boardMemberRole, "board.manageMembers");
+    const canInviteToBoard = canManageBoardMembers;
+    const canUpdateBoardSettings = hasBoardPermission(policy, boardMemberRole, "board.updateSettings");
+    const canDeleteBoard =
+      hasBoardPermission(policy, boardMemberRole, "board.deleteBoard") ||
+      hasWorkspacePermission(policy, workspaceRole, "ws.deleteBoard");
     const canLeaveBoard = isBoardMember;
 
     const readOnlyReason =
       canReadBoard && !canWriteBoard
-        ? isWorkspaceAdmin && !isBoardMember
+        ? !isBoardMember && canViewPrivate
           ? "WORKSPACE_ADMIN_READ_ONLY"
           : "WORKSPACE_READ_ONLY"
         : null;
 
     return {
-      workspaceRole: params.workspaceRole,
+      workspaceRole,
       boardVisibility: params.boardVisibility,
       isBoardMember,
-      boardRole: params.boardMemberRole ?? null,
+      boardRole: boardMemberRole ?? null,
       canReadBoard,
       canWriteBoard,
       canManageBoardMembers,
@@ -100,6 +123,19 @@ export class BoardsService {
       canUpdateBoardSettings,
       canDeleteBoard,
       canLeaveBoard,
+      canManageLists,
+      canDeleteLists,
+      canManageCards,
+      canDeleteCards,
+      canMarkCardDone,
+      canManageAssignees,
+      canManageLabelsTopics,
+      canManageSprints,
+      canDeleteAnyComment,
+      canManageAttachments,
+      canExportBoard,
+      canUseAiBreakdown,
+      canViewAnalytics,
       readOnlyReason,
     };
   }
@@ -108,8 +144,9 @@ export class BoardsService {
     if (!membership) {
       throw new ApiError(403, "WORKSPACE_FORBIDDEN", "You are not a member of this workspace");
     }
-    if (membership.role !== "OWNER" && membership.role !== "ADMIN") {
-      throw new ApiError(403, "WORKSPACE_FORBIDDEN", "Insufficient workspace role to create board");
+    const policy = await getWorkspacePermissions(input.workspaceId);
+    if (!hasWorkspacePermission(policy, membership.role, "ws.createBoard")) {
+      throw new ApiError(403, "WORKSPACE_FORBIDDEN", "Insufficient workspace permission to create board");
     }
 
     const board = await boardsRepo.create({
@@ -136,7 +173,10 @@ export class BoardsService {
       throw new ApiError(403, "WORKSPACE_FORBIDDEN", "You are not a member of this workspace");
     }
 
-    const boards = await boardsRepo.listByWorkspaceVisibleToUser(workspaceId, userId);
+    const [boards, policy] = await Promise.all([
+      boardsRepo.listByWorkspaceVisibleToUser(workspaceId, userId),
+      getWorkspacePermissions(workspaceId),
+    ]);
     return {
       boards: (boards as any[]).map((b) => {
         const boardMemberRole = Array.isArray(b.members) && b.members.length > 0 ? b.members[0]?.role : undefined;
@@ -144,6 +184,7 @@ export class BoardsService {
           workspaceRole: membership.role,
           boardVisibility: b.visibility,
           boardMemberRole,
+          policy,
         });
 
         // Don't leak the board member relation in list payload; keep only actor.
@@ -162,12 +203,14 @@ export class BoardsService {
       throw new ApiError(403, "WORKSPACE_FORBIDDEN", "You are not a member of this workspace");
     }
 
-    const boardMember = await boardsRepo.isBoardMember(board.id, userId);
+    const [boardMember, policy] = await Promise.all([
+      boardsRepo.isBoardMember(board.id, userId),
+      getWorkspacePermissions(board.workspaceId),
+    ]);
 
     if (board.visibility !== "WORKSPACE") {
       if (!boardMember) {
-        // Option B: workspace OWNER/ADMIN can view PRIVATE boards in read-only mode.
-        if (wsMembership.role !== "OWNER" && wsMembership.role !== "ADMIN") {
+        if (!hasWorkspacePermission(policy, wsMembership.role, "ws.viewPrivateBoards")) {
           // Hide the board existence when it is private.
           throw new ApiError(404, "BOARD_NOT_FOUND", "Board not found");
         }
@@ -178,6 +221,7 @@ export class BoardsService {
       workspaceRole: wsMembership.role,
       boardVisibility: board.visibility,
       boardMemberRole: boardMember?.role,
+      policy,
     });
 
     return { board, actor };
@@ -235,12 +279,14 @@ export class BoardsService {
       throw new ApiError(403, "WORKSPACE_FORBIDDEN", "You are not a member of this workspace");
     }
 
-    const boardMember = await boardsRepo.isBoardMember(board.id, userId);
+    const [boardMember, policy] = await Promise.all([
+      boardsRepo.isBoardMember(board.id, userId),
+      getWorkspacePermissions(board.workspaceId),
+    ]);
 
     if (board.visibility !== "WORKSPACE") {
       if (!boardMember) {
-        // Option B: workspace OWNER/ADMIN can view PRIVATE boards in read-only mode.
-        if (wsMembership.role !== "OWNER" && wsMembership.role !== "ADMIN") {
+        if (!hasWorkspacePermission(policy, wsMembership.role, "ws.viewPrivateBoards")) {
           // Hide the board existence when it is private.
           throw new ApiError(404, "BOARD_NOT_FOUND", "Board not found");
         }
@@ -266,6 +312,7 @@ export class BoardsService {
       workspaceRole: wsMembership.role,
       boardVisibility: board.visibility,
       boardMemberRole: boardMember?.role,
+      policy,
     });
 
     if (cached) {
@@ -382,14 +429,14 @@ export class BoardsService {
     const wsMembership = await boardsRepo.isWorkspaceMember(existing.workspaceId, userId);
     if (!wsMembership) throw new ApiError(403, "WORKSPACE_FORBIDDEN", "You are not a member of this workspace");
 
-    const boardMember = await boardsRepo.isBoardMember(existing.id, userId);
-    if (!boardMember) {
-      // Company safety policy: workspace OWNER/ADMIN may delete (archive) any board.
-      if (wsMembership.role !== "OWNER" && wsMembership.role !== "ADMIN") {
-        throw new ApiError(404, "BOARD_NOT_FOUND", "Board not found");
-      }
-    } else if (boardMember.role !== "OWNER" && boardMember.role !== "ADMIN") {
-      // If user is on the board but not admin/owner, still deny.
+    const [boardMember, policy] = await Promise.all([
+      boardsRepo.isBoardMember(existing.id, userId),
+      getWorkspacePermissions(existing.workspaceId),
+    ]);
+    const canDeleteByWorkspace = hasWorkspacePermission(policy, wsMembership.role, "ws.deleteBoard");
+    const canDeleteByBoard = hasBoardPermission(policy, boardMember?.role, "board.deleteBoard");
+
+    if (!canDeleteByBoard && !canDeleteByWorkspace) {
       throw new ApiError(403, "BOARD_FORBIDDEN", "You are not allowed to delete this board");
     }
 
@@ -503,6 +550,14 @@ export class BoardsService {
     const wsMembership = await boardsRepo.isWorkspaceMember(board.workspaceId, userId);
     if (!wsMembership) throw new ApiError(403, "WORKSPACE_FORBIDDEN", "Not a workspace member");
 
+    const [boardMember, policy] = await Promise.all([
+      boardsRepo.isBoardMember(board.id, userId),
+      getWorkspacePermissions(board.workspaceId),
+    ]);
+    if (!hasBoardPermission(policy, boardMember?.role, "board.exportBoard") && wsMembership.role !== "OWNER") {
+      throw new ApiError(403, "BOARD_FORBIDDEN", "Insufficient permission to export board");
+    }
+
     const fullBoard = await prisma.boards.findUnique({
       where: { id: boardId },
       include: {
@@ -574,6 +629,11 @@ export class BoardsService {
   async importBoard(userId: string, workspaceId: string, importData: any) {
     const wsMembership = await boardsRepo.isWorkspaceMember(workspaceId, userId);
     if (!wsMembership) throw new ApiError(403, "WORKSPACE_FORBIDDEN", "Not a workspace member");
+
+    const policy = await getWorkspacePermissions(workspaceId);
+    if (!hasWorkspacePermission(policy, wsMembership.role, "ws.createBoard")) {
+      throw new ApiError(403, "WORKSPACE_FORBIDDEN", "Insufficient permission to import/create board");
+    }
 
     if (!importData || !importData.board || !importData.board.name) {
       throw new ApiError(400, "INVALID_IMPORT_DATA", "Invalid JSON format for board import");

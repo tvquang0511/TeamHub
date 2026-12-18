@@ -2,6 +2,7 @@ import { z } from "zod";
 import { activity_type } from "@prisma/client";
 
 import { ApiError } from "../../common/errors/ApiError";
+import { getWorkspacePermissions, hasBoardPermission } from "../../common/permissions/workspacePermissions";
 import { activitiesRepo } from "../activities/activities.repo";
 import { commentsRepo } from "./comments.repo";
 
@@ -99,10 +100,11 @@ export class CommentsService {
     const boardMember = await commentsRepo.isBoardMember(card.list.board.id, userId);
     if (!boardMember) throw new ApiError(403, "BOARD_FORBIDDEN", "Board is read-only for non-members");
 
-    const isAdmin = boardMember.role === "OWNER" || boardMember.role === "ADMIN";
+    const policy = await getWorkspacePermissions(workspaceId);
+    const canDeleteAny = hasBoardPermission(policy, boardMember.role, "board.deleteAnyComment");
     const isAuthor = existing.authorId === userId;
 
-    if (!isAdmin && !isAuthor) {
+    if (!canDeleteAny && !isAuthor) {
       throw new ApiError(403, "COMMENT_FORBIDDEN", "You cannot delete this comment");
     }
 

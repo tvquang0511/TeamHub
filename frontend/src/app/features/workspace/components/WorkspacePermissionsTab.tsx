@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Lock, RotateCcw, Save, Shield } from "lucide-react";
 import { toast } from "sonner";
@@ -83,22 +83,18 @@ export const WorkspacePermissionsTab: React.FC<{ workspaceId: string }> = ({ wor
     enabled: !!workspaceId,
   });
 
-  const [draft, setDraft] = useState<WorkspacePermissionsConfig | null>(null);
+  const [editedDraft, setEditedDraft] = useState<WorkspacePermissionsConfig | null>(null);
 
-  useEffect(() => {
-    if (permsQuery.data?.permissions) {
-      setDraft(clonePolicy(permsQuery.data.permissions));
-    }
-  }, [permsQuery.data?.permissions]);
+  const serverPermissions = permsQuery.data?.permissions ?? null;
+  const draft = editedDraft ?? serverPermissions;
 
   const canManage = permsQuery.data?.actor.canManagePermissions ?? false;
   const canEditWsAdmin = permsQuery.data?.actor.canEditWorkspaceAdmin ?? false;
   const defaults = permsQuery.data?.defaults;
 
-  const isDirty = useMemo(() => {
-    if (!draft || !permsQuery.data?.permissions) return false;
-    return JSON.stringify(draft) !== JSON.stringify(permsQuery.data.permissions);
-  }, [draft, permsQuery.data?.permissions]);
+  const isDirty = Boolean(
+    editedDraft && serverPermissions && JSON.stringify(editedDraft) !== JSON.stringify(serverPermissions),
+  );
 
   const saveMutation = useMutation({
     mutationFn: () => workspacesApi.updatePermissions(workspaceId, draft!),
@@ -106,6 +102,7 @@ export const WorkspacePermissionsTab: React.FC<{ workspaceId: string }> = ({ wor
       await queryClient.invalidateQueries({ queryKey: ["workspace", workspaceId, "permissions"] });
       await queryClient.invalidateQueries({ queryKey: ["workspace", workspaceId] });
       await queryClient.invalidateQueries({ queryKey: ["workspace", workspaceId, "boards"] });
+      setEditedDraft(null);
       toast.success("Đã lưu cấu hình phân quyền cho Workspace");
     },
     onError: (err) => toast.error(getToastErrorMessage(err, "Không thể lưu phân quyền")),
@@ -134,7 +131,7 @@ export const WorkspacePermissionsTab: React.FC<{ workspaceId: string }> = ({ wor
       base.board.MEMBER["board.exportBoard"] = false;
     }
 
-    setDraft(base);
+    setEditedDraft(base);
   };
 
   if (permsQuery.isLoading || !draft) {
@@ -142,31 +139,31 @@ export const WorkspacePermissionsTab: React.FC<{ workspaceId: string }> = ({ wor
   }
 
   const toggleWs = (role: "ADMIN" | "MEMBER", key: WorkspacePermissionKey, val: boolean) => {
-    setDraft((prev) =>
-      prev
-        ? {
-            ...prev,
-            workspace: {
-              ...prev.workspace,
-              [role]: { ...prev.workspace[role], [key]: val },
-            },
-          }
-        : prev,
-    );
+    setEditedDraft((prev) => {
+      const base = prev ?? (serverPermissions ? clonePolicy(serverPermissions) : null);
+      if (!base) return prev;
+      return {
+        ...base,
+        workspace: {
+          ...base.workspace,
+          [role]: { ...base.workspace[role], [key]: val },
+        },
+      };
+    });
   };
 
   const toggleBoard = (role: "ADMIN" | "MEMBER", key: BoardPermissionKey, val: boolean) => {
-    setDraft((prev) =>
-      prev
-        ? {
-            ...prev,
-            board: {
-              ...prev.board,
-              [role]: { ...prev.board[role], [key]: val },
-            },
-          }
-        : prev,
-    );
+    setEditedDraft((prev) => {
+      const base = prev ?? (serverPermissions ? clonePolicy(serverPermissions) : null);
+      if (!base) return prev;
+      return {
+        ...base,
+        board: {
+          ...base.board,
+          [role]: { ...base.board[role], [key]: val },
+        },
+      };
+    });
   };
 
   const boardGroups: Array<{ id: BoardPermMeta["group"]; title: string }> = [
@@ -211,7 +208,7 @@ export const WorkspacePermissionsTab: React.FC<{ workspaceId: string }> = ({ wor
               size="sm"
               variant="ghost"
               disabled={!isDirty}
-              onClick={() => permsQuery.data?.permissions && setDraft(clonePolicy(permsQuery.data.permissions))}
+              onClick={() => setEditedDraft(null)}
             >
               <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
               Hoàn tác

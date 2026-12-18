@@ -29,7 +29,6 @@ export const CardTimerSection: React.FC<CardTimerSectionProps> = ({ card, boardI
 
   useEffect(() => {
     if (!isTimerRunning || !card.timerStartedAt) {
-      setLiveElapsed(0);
       return;
     }
 

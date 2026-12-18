@@ -1,806 +1,718 @@
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  LayoutGrid,
-  Calendar,
-  Table as TableIcon,
-  Clock,
-  MessageSquare,
-  Filter,
-  Zap,
   ArrowRight,
+  CalendarRange,
+  Database,
   Download,
-  Sparkles,
-  Play,
-  Pause,
-  CheckCircle2,
+  LayoutGrid,
+  Lock,
   ShieldCheck,
-  BarChart3,
+  SlidersHorizontal,
+  Table2,
+  Zap,
 } from "lucide-react";
-import { Button } from "../../../components/ui/button";
-import { Badge } from "../../../components/ui/badge";
+import "@fontsource-variable/geist";
+import "@fontsource-variable/geist-mono";
 import { useAuth } from "../../../providers/AuthProvider";
+import "./landing.css";
+
+const SANS = "'Geist Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif";
+const MONO = "'Geist Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace";
+
+/* ------------------------------------------------------------------ */
+/* Small building blocks                                               */
+/* ------------------------------------------------------------------ */
+
+const Reveal: React.FC<{ children: React.ReactNode; delay?: number; className?: string }> = ({
+  children,
+  delay = 0,
+  className = "",
+}) => {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          el.dataset.in = "true";
+          io.disconnect();
+        }
+      },
+      { threshold: 0.12, rootMargin: "0px 0px -8% 0px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  return (
+    <div
+      ref={ref}
+      style={{ "--lp-delay": `${delay}ms` } as React.CSSProperties}
+      className={`lp-reveal ${className}`}
+    >
+      {children}
+    </div>
+  );
+};
+
+/** Cursor spotlight. Writes CSS variables directly, never triggers a React render. */
+const Spot: React.FC<{ children: React.ReactNode; className?: string }> = ({ children, className = "" }) => {
+  const onMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    e.currentTarget.style.setProperty("--mx", `${e.clientX - rect.left}px`);
+    e.currentTarget.style.setProperty("--my", `${e.clientY - rect.top}px`);
+  };
+  return (
+    <div onPointerMove={onMove} className={`lp-spot ${className}`}>
+      {children}
+    </div>
+  );
+};
+
+const Frame: React.FC<{
+  src: string;
+  alt: string;
+  className?: string;
+  eager?: boolean;
+  fallbackSrc?: string;
+}> = ({ src, alt, className = "", eager = false, fallbackSrc }) => (
+  <div
+    className={`overflow-hidden rounded-2xl border border-white/10 bg-zinc-900 shadow-[0_40px_90px_-30px_rgba(79,70,229,0.45)] ${className}`}
+  >
+    <div className="flex h-9 items-center gap-2 border-b border-white/10 bg-zinc-900 px-4">
+      <span className="h-2.5 w-2.5 rounded-full bg-zinc-700" />
+      <span className="h-2.5 w-2.5 rounded-full bg-zinc-700" />
+      <span className="h-2.5 w-2.5 rounded-full bg-zinc-700" />
+      <div
+        className="mx-auto hidden h-5 w-60 items-center justify-center rounded-md bg-white/5 text-[10px] text-zinc-500 sm:flex"
+        style={{ fontFamily: MONO }}
+      >
+        teamhub.tvquang.id.vn
+      </div>
+    </div>
+    <img
+      src={src}
+      alt={alt}
+      loading={eager ? "eager" : "lazy"}
+      decoding="async"
+      onError={(e) => {
+        if (fallbackSrc && !e.currentTarget.src.endsWith(fallbackSrc)) {
+          e.currentTarget.src = fallbackSrc;
+        }
+      }}
+      className="block h-auto w-full"
+    />
+  </div>
+);
+
+const ImageTile: React.FC<{
+  src: string;
+  alt: string;
+  title: string;
+  desc: string;
+  className?: string;
+  heightClass?: string;
+}> = ({ src, alt, title, desc, className = "", heightClass = "h-64" }) => (
+  <Spot
+    className={`group overflow-hidden rounded-2xl border border-white/10 bg-zinc-900/60 ${className}`}
+  >
+    <div className={`relative overflow-hidden ${heightClass}`}>
+      <img
+        src={src}
+        alt={alt}
+        loading="lazy"
+        decoding="async"
+        className="h-full w-full object-cover object-top transition-transform duration-700 group-hover:scale-[1.04]"
+      />
+      <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-zinc-950/90 to-transparent" />
+    </div>
+    <div className="space-y-1.5 p-5">
+      <h3 className="text-base font-semibold text-white">{title}</h3>
+      <p className="text-sm leading-relaxed text-zinc-400">{desc}</p>
+    </div>
+  </Spot>
+);
+
+const TextTile: React.FC<{
+  icon: React.ElementType;
+  title: string;
+  desc: string;
+  className?: string;
+}> = ({ icon: Icon, title, desc, className = "" }) => (
+  <Spot
+    className={`flex flex-col justify-between gap-10 rounded-2xl border border-white/10 bg-gradient-to-br from-indigo-500/15 via-zinc-900/70 to-zinc-900/70 p-6 ${className}`}
+  >
+    <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-indigo-300">
+      <Icon className="h-5 w-5" strokeWidth={1.75} />
+    </div>
+    <div className="space-y-2">
+      <h3 className="text-lg font-semibold text-white">{title}</h3>
+      <p className="text-sm leading-relaxed text-zinc-400">{desc}</p>
+    </div>
+  </Spot>
+);
+
+const PrimaryButton: React.FC<{ onClick: () => void; children: React.ReactNode; large?: boolean }> = ({
+  onClick,
+  children,
+  large = false,
+}) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className={`inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full bg-white font-semibold text-zinc-950 transition duration-200 hover:bg-zinc-200 active:scale-[0.98] ${
+      large ? "h-12 px-7 text-sm" : "h-10 px-5 text-sm"
+    }`}
+  >
+    {children}
+  </button>
+);
+
+const GhostButton: React.FC<{ onClick: () => void; children: React.ReactNode; large?: boolean }> = ({
+  onClick,
+  children,
+  large = false,
+}) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className={`inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full border border-white/15 bg-white/5 font-medium text-white transition duration-200 hover:bg-white/10 active:scale-[0.98] ${
+      large ? "h-12 px-7 text-sm" : "h-10 px-5 text-sm"
+    }`}
+  >
+    {children}
+  </button>
+);
+
+const H2: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <h2 className="max-w-3xl text-3xl font-semibold leading-[1.08] tracking-tight text-white md:text-5xl">
+    {children}
+  </h2>
+);
+
+const Lead: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <p className="max-w-[60ch] text-base leading-relaxed text-zinc-400 md:text-lg">{children}</p>
+);
+
+/* ------------------------------------------------------------------ */
+/* Data                                                                */
+/* ------------------------------------------------------------------ */
+
+const VIEW_TABS = [
+  {
+    id: "kanban",
+    label: "Kanban",
+    icon: LayoutGrid,
+    src: "/landing/kanban-view.png",
+    caption: "Kéo thả thẻ và cột, mọi thay đổi đồng bộ tức thì cho cả nhóm.",
+  },
+  {
+    id: "timeline",
+    label: "Timeline",
+    icon: CalendarRange,
+    src: "/landing/timeline-view.jpg",
+    caption: "Nhìn toàn cảnh hạn chót và tiến độ theo trục thời gian.",
+  },
+  {
+    id: "table",
+    label: "Bảng",
+    icon: Table2,
+    src: "/landing/table-view.jpg",
+    caption: "Rà soát nhanh trạng thái, nhãn và hạn chót dạng bảng dữ liệu.",
+  },
+] as const;
+
+const TECH_LOGOS = [
+  { slug: "react", name: "React" },
+  { slug: "typescript", name: "TypeScript" },
+  { slug: "vite", name: "Vite" },
+  { slug: "tailwindcss", name: "Tailwind CSS" },
+  { slug: "nodedotjs", name: "Node.js" },
+  { slug: "express", name: "Express" },
+  { slug: "prisma", name: "Prisma" },
+  { slug: "postgresql", name: "PostgreSQL" },
+  { slug: "redis", name: "Redis" },
+  { slug: "socketdotio", name: "Socket.IO" },
+  { slug: "docker", name: "Docker" },
+  { slug: "supabase", name: "Supabase" },
+];
+
+const PRESETS = [
+  {
+    icon: ShieldCheck,
+    title: "Tiêu chuẩn",
+    desc: "Admin quản trị, Member làm việc trên thẻ và danh sách.",
+  },
+  {
+    icon: SlidersHorizontal,
+    title: "Linh hoạt",
+    desc: "Member được tạo Board, giao việc, quản lý nhãn và Sprint.",
+  },
+  {
+    icon: Lock,
+    title: "Chặt chẽ",
+    desc: "Member chỉ thao tác trên thẻ, thay đổi cấu trúc do Admin quyết định.",
+  },
+];
+
+const AI_PROVIDERS = ["DeepSeek", "Gemini", "Groq", "Together", "OpenAI", "OpenRouter"];
+
+/* ------------------------------------------------------------------ */
+/* Page                                                                */
+/* ------------------------------------------------------------------ */
 
 export const LandingPage: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const [activeView, setActiveView] = useState<(typeof VIEW_TABS)[number]["id"]>("kanban");
 
-  // Demo Tab Switcher State for Multi-View Panel
-  const [activeViewTab, setActiveViewTab] = useState<"kanban" | "timeline" | "table">("kanban");
-
-  // Backup Demo State
-  const [backupDownloaded, setBackupDownloaded] = useState(false);
-  const [backupRestored, setBackupRestored] = useState(false);
-
-  // Simulated Live Timer State for Stopwatch Demo Panel
-  const [timerSeconds, setTimerSeconds] = useState(6142); // 01:42:22
-  const [isTimerRunning, setIsTimerRunning] = useState(true);
-
-  useEffect(() => {
-    let interval: any = null;
-    if (isTimerRunning) {
-      interval = setInterval(() => {
-        setTimerSeconds((prev) => prev + 1);
-      }, 1000);
-    }
-    return () => clearInterval(interval);
-  }, [isTimerRunning]);
-
-  const formatTimer = (totalSec: number) => {
-    const hrs = Math.floor(totalSec / 3600);
-    const mins = Math.floor((totalSec % 3600) / 60);
-    const secs = totalSec % 60;
-    return `${hrs.toString().padStart(2, "0")}:${mins
-      .toString()
-      .padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
-  };
+  const currentTab = VIEW_TABS.find((t) => t.id === activeView) ?? VIEW_TABS[0];
+  const goStart = () => navigate(user ? "/workspaces" : "/register");
+  const startLabel = user ? "Vào Workspace" : "Bắt đầu miễn phí";
 
   return (
-    <div className="min-h-screen bg-background text-foreground selection:bg-indigo-500 selection:text-white font-sans antialiased">
-      {/* Sticky Top Header */}
-      <header className="sticky top-0 z-50 w-full border-b border-border/40 bg-background/80 backdrop-blur-md">
-        <div className="container mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-8">
-          <div className="flex items-center gap-3 cursor-pointer" onClick={() => navigate("/")}>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-tr from-blue-600 via-indigo-600 to-purple-600 shadow-md">
-              <Zap className="h-5 w-5 text-white" />
-            </div>
-            <span className="text-xl font-extrabold tracking-tight bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 bg-clip-text text-transparent">
-              TeamHub
+    <div className="lp-root min-h-[100dvh]" style={{ fontFamily: SANS }}>
+      {/* Navbar */}
+      <header className="sticky top-0 z-50 border-b border-white/10 bg-zinc-950/70 backdrop-blur-xl">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-5 sm:px-8">
+          <button type="button" onClick={() => navigate("/")} className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white text-zinc-950">
+              <Zap className="h-4 w-4" strokeWidth={2.25} />
             </span>
-          </div>
+            <span className="text-lg font-semibold tracking-tight text-white">TeamHub</span>
+          </button>
 
-          <nav className="hidden md:flex items-center gap-5 lg:gap-7 text-xs font-semibold text-muted-foreground">
-            <a href="#multi-view" className="hover:text-foreground transition-colors">
-              Chế độ xem Đa chiều
+          <nav className="hidden items-center gap-8 text-sm text-zinc-400 md:flex">
+            <a href="#views" className="transition-colors hover:text-white">
+              Góc nhìn
             </a>
-            <a href="#ai-breakdown" className="flex items-center gap-1 text-indigo-600 dark:text-indigo-400 font-bold hover:opacity-80 transition-opacity">
-              <Sparkles className="h-3.5 w-3.5 fill-indigo-500/20" />
-              AI Breakdown
+            <a href="#sprints" className="transition-colors hover:text-white">
+              Sprint
             </a>
-            <a href="#time-tracking" className="hover:text-foreground transition-colors">
-              Bấm giờ Realtime
+            <a href="#insights" className="transition-colors hover:text-white">
+              Thống kê
             </a>
-            <a href="#chat-to-card" className="hover:text-foreground transition-colors">
-              Chat & Card Engine
+            <a href="#rbac" className="transition-colors hover:text-white">
+              Phân quyền
             </a>
-            <a href="#json-backup" className="hover:text-foreground transition-colors">
-              Sao lưu JSON
-            </a>
-            <a href="#features-grid" className="hover:text-foreground transition-colors">
-              Tính năng khác
+            <a href="#ai" className="transition-colors hover:text-white">
+              AI
             </a>
           </nav>
 
-          <div className="flex items-center gap-3">
-            {user ? (
-              <Button
-                onClick={() => navigate("/workspaces")}
-                className="bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-bold text-xs h-9 px-4 shadow-md hover:opacity-90"
+          <div className="flex items-center gap-2">
+            {!user ? (
+              <button
+                type="button"
+                onClick={() => navigate("/login")}
+                className="hidden h-10 rounded-full px-4 text-sm text-zinc-300 transition hover:text-white sm:inline-flex sm:items-center"
               >
-                Vào Workspace
-                <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
-              </Button>
-            ) : (
-              <>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => navigate("/login")}
-                  className="text-xs font-semibold hover:bg-muted"
-                >
-                  Đăng nhập
-                </Button>
-                <Button
-                  size="sm"
-                  onClick={() => navigate("/register")}
-                  className="bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 text-white font-bold text-xs h-9 px-4 shadow-md hover:opacity-90"
-                >
-                  Đăng ký miễn phí
-                </Button>
-              </>
-            )}
+                Đăng nhập
+              </button>
+            ) : null}
+            <PrimaryButton onClick={goStart}>{startLabel}</PrimaryButton>
           </div>
         </div>
       </header>
 
-      {/* Hero Section */}
-      <section className="relative overflow-hidden pt-16 pb-20 md:pt-24 md:pb-28 bg-gradient-to-b from-indigo-950/20 via-background/95 to-background border-b border-border/40">
-        {/* Glow orbs in hero section background */}
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-7xl h-full pointer-events-none overflow-hidden">
-          <div className="absolute -top-32 left-1/4 h-96 w-96 rounded-full bg-indigo-500/15 blur-3xl" />
-          <div className="absolute top-10 right-1/4 h-96 w-96 rounded-full bg-purple-500/15 blur-3xl" />
-        </div>
+      {/* Hero */}
+      <section className="relative overflow-hidden">
+        <div className="lp-grid-bg pointer-events-none absolute inset-0" />
+        <div className="pointer-events-none absolute -top-40 left-1/2 h-[520px] w-[920px] -translate-x-1/2 rounded-full bg-indigo-600/25 blur-[140px]" />
 
-        <div className="container mx-auto max-w-6xl px-4 sm:px-8 text-center relative z-10">
-          <div className="inline-flex items-center gap-2 rounded-full border border-blue-500/30 bg-blue-500/10 px-4 py-1.5 text-xs font-medium text-blue-600 dark:text-blue-400 mb-8 backdrop-blur-md">
-            <Sparkles className="h-3.5 w-3.5" />
-            <span>Nền tảng Quản lý Dự án & Cộng tác Nhóm Chuyên nghiệp</span>
+        <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-5 pb-20 pt-16 sm:px-8 md:pt-20 lg:grid-cols-12 lg:gap-6">
+          <div className="lg:col-span-6">
+            <div
+              className="lp-rise inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3.5 py-1.5 text-xs text-zinc-300"
+              style={{ "--lp-delay": "0ms" } as React.CSSProperties}
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-indigo-400" />
+              Kanban realtime cho nhóm làm việc thật
+            </div>
+
+            <h1
+              className="lp-rise mt-6 text-5xl font-semibold leading-[1.04] tracking-tighter text-white md:text-6xl xl:text-[4.25rem]"
+              style={{ "--lp-delay": "90ms" } as React.CSSProperties}
+            >
+              Kanban theo Sprint,
+              <br />
+              đo bằng{" "}
+              <span className="inline-block bg-gradient-to-r from-indigo-300 via-indigo-400 to-indigo-500 bg-clip-text pb-1 text-transparent">
+                giờ thực.
+              </span>
+            </h1>
+
+            <p
+              className="lp-rise mt-6 max-w-[46ch] text-base leading-relaxed text-zinc-400 md:text-lg"
+              style={{ "--lp-delay": "180ms" } as React.CSSProperties}
+            >
+              Kéo thả realtime, phân quyền linh hoạt và biết thời gian thật sự đi về đâu.
+            </p>
+
+            <div
+              className="lp-rise mt-9 flex flex-wrap items-center gap-3"
+              style={{ "--lp-delay": "270ms" } as React.CSSProperties}
+            >
+              <PrimaryButton onClick={goStart} large>
+                {startLabel}
+                <ArrowRight className="h-4 w-4" />
+              </PrimaryButton>
+              <GhostButton
+                onClick={() => document.getElementById("views")?.scrollIntoView({ behavior: "smooth" })}
+                large
+              >
+                Xem tính năng
+              </GhostButton>
+            </div>
           </div>
 
-          <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl md:text-6xl lg:text-7xl leading-tight max-w-5xl mx-auto">
-            Giải Pháp Quản Lý Công Việc Tất-Cả-Trong-Một. <br />
-            <span className="bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 bg-clip-text text-transparent">
-              Nâng Tầm Hiệu Suất Cộng Tác Nhóm.
-            </span>
-          </h1>
+          <div
+            className="lp-rise lg:col-span-6"
+            style={{ "--lp-delay": "360ms" } as React.CSSProperties}
+          >
+            <div className="lp-tilt lg:w-[124%]">
+              <Frame
+                src="/landing/hero-board.jpg"
+                fallbackSrc="/landing/kanban-view.png"
+                alt="Bảng Kanban TeamHub với Sprint và thẻ màu theo chủ đề"
+                eager
+              />
+            </div>
+          </div>
+        </div>
+      </section>
 
-          <p className="mt-6 text-base sm:text-lg text-muted-foreground max-w-3xl mx-auto leading-relaxed">
-            TeamHub cung cấp bộ công cụ quản trị công việc toàn diện: Chuyển đổi mượt mà giữa{" "}
-            <strong className="font-semibold text-foreground">Bảng Kanban</strong>,{" "}
-            <strong className="font-semibold text-foreground">Gantt Chart Timeline</strong>, và{" "}
-            <strong className="font-semibold text-foreground">Bảng Notion-style</strong>, kết hợp cùng{" "}
-            <strong className="font-semibold text-foreground">Bấm giờ Realtime</strong> và{" "}
-            <strong className="font-semibold text-foreground">Chat-to-Card</strong> linh hoạt.
+      {/* Tech logo strip (the single marquee) */}
+      <section className="border-y border-white/5 bg-zinc-950/60 py-8">
+        <div className="lp-marquee overflow-hidden">
+          <div className="lp-marquee-track flex">
+            {[0, 1].map((copy) => (
+              <ul key={copy} className="flex shrink-0 items-center gap-16 pr-16" aria-hidden={copy === 1}>
+                {TECH_LOGOS.map((logo) => (
+                  <li key={`${copy}-${logo.slug}`} className="shrink-0">
+                    <img
+                      src={`https://cdn.simpleicons.org/${logo.slug}/a1a1aa`}
+                      alt={copy === 0 ? logo.name : ""}
+                      loading="lazy"
+                      className="h-7 w-auto opacity-70 transition-opacity hover:opacity-100"
+                    />
+                  </li>
+                ))}
+              </ul>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Views (tabs) */}
+      <section id="views" className="mx-auto max-w-7xl px-5 py-24 sm:px-8 md:py-32">
+        <Reveal>
+          <H2>Ba góc nhìn, một nguồn dữ liệu.</H2>
+          <div className="mt-5">
+            <Lead>Kéo thả Kanban, theo dõi hạn chót trên Timeline hoặc rà soát bằng Bảng. Mọi thay đổi đồng bộ realtime.</Lead>
+          </div>
+        </Reveal>
+
+        <Reveal delay={120} className="mt-12">
+          <div className="inline-flex rounded-full border border-white/10 bg-white/5 p-1">
+            {VIEW_TABS.map((tab) => {
+              const Icon = tab.icon;
+              const active = tab.id === activeView;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveView(tab.id)}
+                  className={`flex items-center gap-2 rounded-full px-5 py-2 text-sm font-medium transition duration-200 active:scale-[0.97] ${
+                    active ? "bg-white text-zinc-950" : "text-zinc-400 hover:text-white"
+                  }`}
+                >
+                  <Icon className="h-4 w-4" strokeWidth={1.75} />
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div key={currentTab.id} className="lp-pane mt-6">
+            <Frame src={currentTab.src} alt={`Chế độ xem ${currentTab.label}`} />
+            <p className="mt-4 text-sm text-zinc-500">{currentTab.caption}</p>
+          </div>
+        </Reveal>
+      </section>
+
+      {/* Sprint */}
+      <section id="sprints" className="border-t border-white/5 bg-zinc-950/50">
+        <div className="mx-auto grid max-w-7xl items-center gap-14 px-5 py-24 sm:px-8 md:py-32 lg:grid-cols-12">
+          <Reveal className="lg:col-span-5">
+            <H2>Board luôn gọn, dù dùng bao lâu.</H2>
+            <div className="mt-5">
+              <Lead>
+                Gom việc theo Sprint từ 1 đến 4 tuần. Hết hạn Sprint tự đóng, task chưa xong chuyển sang Sprint mới, task Done và Cancel ở lại làm lịch sử.
+              </Lead>
+            </div>
+            <ul className="mt-8 space-y-4 text-sm text-zinc-300">
+              {[
+                "Không bắt buộc, bật Sprint khi nhóm cần.",
+                "Xem lại mọi Sprint cũ ngay trên thanh Filter.",
+                "Cancel giữ lại lịch sử nhưng không bị đẩy sang Sprint mới.",
+              ].map((item) => (
+                <li key={item} className="flex items-start gap-3">
+                  <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-indigo-400" />
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          </Reveal>
+
+          <Reveal delay={140} className="lg:col-span-7">
+            <Frame src="/landing/sprint-rollover.jpg" alt="Hộp thoại kết thúc Sprint và đẩy task chưa xong sang Sprint mới" />
+          </Reveal>
+        </div>
+      </section>
+
+      {/* Insights bento */}
+      <section id="insights" className="mx-auto max-w-7xl px-5 py-24 sm:px-8 md:py-32">
+        <Reveal>
+          <H2>Biết thời gian thật sự đi về đâu.</H2>
+          <div className="mt-5">
+            <Lead>
+              Thống kê theo tuần dựa trên giờ thực và thời điểm bấm Done. Mỗi biểu đồ có bộ lọc tuần, thành viên và Giờ hoặc Task riêng.
+            </Lead>
+          </div>
+        </Reveal>
+
+        <div className="mt-14 grid grid-cols-1 gap-4 md:grid-cols-12">
+          <Reveal className="md:col-span-7">
+            <ImageTile
+              src="/landing/analytics-pie.jpg"
+              alt="Biểu đồ tròn đóng góp theo thành viên và chủ đề"
+              title="Tỷ trọng theo thành viên và chủ đề"
+              desc="Tuần vừa rồi ai đóng góp bao nhiêu, chủ đề nào chiếm nhiều thời gian nhất."
+              heightClass="h-72 md:h-80"
+            />
+          </Reveal>
+          <Reveal delay={100} className="md:col-span-5">
+            <ImageTile
+              src="/landing/topics.jpg"
+              alt="Quản lý chủ đề với bảng màu"
+              title="Chủ đề đổi màu cả thẻ"
+              desc="Mỗi thẻ thuộc một chủ đề, chữ tự đảo trắng hoặc đen để luôn dễ đọc."
+              heightClass="h-72 md:h-80"
+            />
+          </Reveal>
+          <Reveal delay={60} className="md:col-span-5">
+            <TextTile
+              icon={Database}
+              title="Giờ thực, không phải ước tính"
+              desc="Bấm giờ, cộng nhanh hoặc sửa trực tiếp tổng thời gian ngay trong thẻ. Thẻ nhiều người làm được chia đều."
+              className="h-full min-h-[18rem]"
+            />
+          </Reveal>
+          <Reveal delay={160} className="md:col-span-7">
+            <ImageTile
+              src="/landing/card.png"
+              alt="Chi tiết thẻ với giờ thực, Done và Cancel"
+              title="Chi tiết thẻ"
+              desc="Giờ thực, chủ đề, Sprint cùng hai trạng thái đối lập Done và Cancel."
+              heightClass="h-72 md:h-80"
+            />
+          </Reveal>
+        </div>
+      </section>
+
+      {/* RBAC (stacked, full-width visual) */}
+      <section id="rbac" className="border-t border-white/5 bg-zinc-950/50">
+        <div className="mx-auto max-w-7xl px-5 py-24 sm:px-8 md:py-32">
+          <Reveal>
+            <H2>Phân quyền theo cách nhóm bạn làm việc.</H2>
+            <div className="mt-5">
+              <Lead>
+                Owner và Admin tự bật tắt từng quyền ở tầng Workspace và Board, riêng cho từng Workspace.
+              </Lead>
+            </div>
+          </Reveal>
+
+          <Reveal delay={120} className="relative mx-auto mt-14 max-w-5xl">
+            <div className="max-h-[34rem] overflow-hidden rounded-2xl">
+              <Frame src="/landing/workspace-permissions.jpg" alt="Tab Phân quyền với bảng ma trận Owner, Admin, Member" />
+            </div>
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-40 rounded-b-2xl bg-gradient-to-t from-[#07070a] to-transparent" />
+          </Reveal>
+
+          <div className="mx-auto mt-4 grid max-w-5xl grid-cols-1 gap-4 md:grid-cols-3">
+            {PRESETS.map((preset, idx) => {
+              const Icon = preset.icon;
+              return (
+                <Reveal key={preset.title} delay={idx * 90}>
+                  <Spot className="h-full rounded-2xl border border-white/10 bg-zinc-900/60 p-6">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-indigo-300">
+                      <Icon className="h-4.5 w-4.5" strokeWidth={1.75} />
+                    </div>
+                    <h3 className="mt-5 text-base font-semibold text-white">{preset.title}</h3>
+                    <p className="mt-1.5 text-sm leading-relaxed text-zinc-400">{preset.desc}</p>
+                  </Spot>
+                </Reveal>
+              );
+            })}
+          </div>
+
+          <p className="mx-auto mt-6 max-w-5xl text-sm text-zinc-500">
+            Owner luôn có toàn quyền. Admin không thể tự nâng quyền của chính mình.
           </p>
-
-          <div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-4">
-            <Button
-              size="lg"
-              onClick={() => navigate(user ? "/workspaces" : "/register")}
-              className="w-full sm:w-auto h-12 px-8 text-sm font-bold bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 text-white shadow-xl shadow-indigo-500/25 hover:scale-105 transition-all"
-            >
-              Trải nghiệm ngay miễn phí
-              <ArrowRight className="ml-2 h-4 w-4" />
-            </Button>
-            <Button
-              variant="outline"
-              size="lg"
-              onClick={() => navigate(user ? "/workspaces" : "/login")}
-              className="w-full sm:w-auto h-12 px-8 text-sm font-semibold border-border/80 hover:bg-muted"
-            >
-              Đăng nhập tài khoản
-            </Button>
-          </div>
         </div>
       </section>
 
-      {/* 🌟 CORE FEATURE #1: MULTI-VIEW WORKSPACE ENGINE (LARGE DEMO PANEL) */}
-      <section id="multi-view" className="py-20 bg-background border-t border-border/40">
-        <div className="container mx-auto max-w-7xl px-4 sm:px-8">
-          <div className="text-center max-w-3xl mx-auto mb-12">
-            <Badge variant="outline" className="mb-3 border-blue-500/30 text-blue-600 bg-blue-500/10 font-bold">
-              CORE #1 · CHẾ ĐỘ XEM ĐA CHIỀU
-            </Badge>
-            <h2 className="text-3xl font-extrabold sm:text-4xl tracking-tight">
-              Linh hoạt Quan sát Dự án theo 3 Chế độ Xem
-            </h2>
-            <p className="mt-4 text-sm sm:text-base text-muted-foreground">
-              Tùy chọn hiển thị phù hợp với từng giai đoạn và nhu cầu công việc của từng thành viên trong team.
-            </p>
+      {/* AI (overlap composition) */}
+      <section id="ai" className="mx-auto max-w-7xl px-5 py-24 sm:px-8 md:py-32">
+        <Reveal>
+          <H2>Một cú bấm, ra checklist hành động.</H2>
+          <div className="mt-5">
+            <Lead>
+              AI đọc tiêu đề và mô tả thẻ để sinh các bước thực hiện bằng Tiếng Việt, tự chuyển nhà cung cấp khi một bên hết hạn mức.
+            </Lead>
+          </div>
+        </Reveal>
 
-            {/* View Mode Switcher Buttons */}
-            <div className="mt-8 inline-flex items-center p-1.5 rounded-xl border bg-muted/50 backdrop-blur-md">
-              <button
-                onClick={() => setActiveViewTab("kanban")}
-                className={`flex items-center gap-2 px-5 py-2.5 rounded-lg text-xs font-bold transition-all ${
-                  activeViewTab === "kanban"
-                    ? "bg-background text-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <LayoutGrid className="h-4 w-4 text-blue-600" />
-                <span>1. Bảng Kanban Drag & Drop</span>
-              </button>
-              <button
-                onClick={() => setActiveViewTab("timeline")}
-                className={`flex items-center gap-2 px-5 py-2.5 rounded-lg text-xs font-bold transition-all ${
-                  activeViewTab === "timeline"
-                    ? "bg-background text-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <Calendar className="h-4 w-4 text-indigo-600" />
-                <span>2. Gantt Chart Timeline (21 ngày)</span>
-              </button>
-              <button
-                onClick={() => setActiveViewTab("table")}
-                className={`flex items-center gap-2 px-5 py-2.5 rounded-lg text-xs font-bold transition-all ${
-                  activeViewTab === "table"
-                    ? "bg-background text-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <TableIcon className="h-4 w-4 text-violet-600" />
-                <span>3. Bảng Notion-Style Grid</span>
-              </button>
-            </div>
+        <Reveal delay={120} className="relative mt-14">
+          <div className="max-w-4xl">
+            <Frame src="/landing/ai-breakdown.png" alt="Checklist được AI phân rã từ một thẻ công việc" />
           </div>
 
-          {/* LARGE DEMO PANEL SHOWCASE */}
-          <div className="rounded-2xl border border-border/80 bg-card p-4 sm:p-6 shadow-2xl overflow-hidden max-w-6xl mx-auto">
-            {activeViewTab === "kanban" && (
-              <div className="space-y-4 animate-fade-in">
-                <div className="flex items-center justify-between pb-3 border-b text-xs text-muted-foreground">
-                  <span className="font-semibold text-foreground">📊 Giao diện Bảng Kanban Tương Tác</span>
-                  <Badge variant="secondary" className="bg-blue-500/10 text-blue-600">Drag & Drop Ready</Badge>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  {/* Column 1 */}
-                  <div className="rounded-xl bg-muted/40 p-3 space-y-3 border">
-                    <div className="flex items-center justify-between text-xs font-bold px-1">
-                      <span>📌 CẦN LÀM (TO DO)</span>
-                      <span className="text-muted-foreground">2</span>
-                    </div>
-                    <div className="rounded-lg bg-background p-3.5 shadow-2xs space-y-2 border">
-                      <div className="flex items-center justify-between">
-                        <Badge variant="outline" className="text-[10px] border-blue-500/30 text-blue-600">Frontend</Badge>
-                        <span className="text-[10px] text-muted-foreground">⏱️ 0.0h / 4.0h</span>
-                      </div>
-                      <h4 className="font-semibold text-xs">Thiết kế UI Dashboard mới</h4>
-                      <p className="text-[11px] text-muted-foreground">Xây dựng bộ màu HSL dark mode cao cấp...</p>
-                    </div>
-                  </div>
-
-                  {/* Column 2 */}
-                  <div className="rounded-xl bg-muted/40 p-3 space-y-3 border">
-                    <div className="flex items-center justify-between text-xs font-bold px-1 text-amber-600">
-                      <span>⚡ ĐANG THỰC HIỆN (IN PROGRESS)</span>
-                      <span>1</span>
-                    </div>
-                    <div className="rounded-lg bg-background p-3.5 shadow-2xs space-y-2 border border-amber-500/40 ring-1 ring-amber-500/20">
-                      <div className="flex items-center justify-between">
-                        <Badge variant="outline" className="text-[10px] border-amber-500/30 text-amber-600">Core Engine</Badge>
-                        <span className="text-[10px] text-amber-600 font-bold">⏱️ 1h 42m (Running)</span>
-                      </div>
-                      <h4 className="font-semibold text-xs">Bấm giờ Task Stopwatch Realtime</h4>
-                      <p className="text-[11px] text-muted-foreground">Đồng đồng bấm giờ 0ms đồng bộ 100% qua Socket.IO...</p>
-                    </div>
-                  </div>
-
-                  {/* Column 3 */}
-                  <div className="rounded-xl bg-muted/40 p-3 space-y-3 border">
-                    <div className="flex items-center justify-between text-xs font-bold px-1 text-emerald-600">
-                      <span>✓ HOÀN THÀNH (DONE)</span>
-                      <span>1</span>
-                    </div>
-                    <div className="rounded-lg bg-background p-3.5 shadow-2xs space-y-2 border opacity-90">
-                      <div className="flex items-center justify-between">
-                        <Badge variant="outline" className="text-[10px] border-emerald-500/30 text-emerald-600">Data</Badge>
-                        <span className="text-[10px] text-emerald-600 font-bold">✓ 3.0h / 3.0h</span>
-                      </div>
-                      <h4 className="font-semibold text-xs">Xuất & Nhập Board JSON Backup</h4>
-                      <p className="text-[11px] text-muted-foreground">Sao lưu toàn bộ dữ liệu chỉ với 1 click...</p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {activeViewTab === "timeline" && (
-              <div className="space-y-4 animate-fade-in">
-                <div className="flex items-center justify-between pb-3 border-b text-xs text-muted-foreground">
-                  <span className="font-semibold text-foreground">📅 Gantt Chart Timeline (Tiến độ 21 ngày)</span>
-                  <Badge variant="secondary" className="bg-indigo-500/10 text-indigo-600">Live Schedule Bar</Badge>
-                </div>
-                <div className="space-y-3 p-2 bg-muted/20 rounded-xl">
-                  <div className="flex items-center gap-4 text-xs">
-                    <span className="w-44 font-semibold truncate shrink-0">1. Thiết kế UI Dashboard</span>
-                    <div className="flex-1 bg-muted h-7 rounded-md relative overflow-hidden flex items-center px-2">
-                      <div className="absolute left-0 top-0 bottom-0 w-[45%] bg-gradient-to-r from-blue-500 to-indigo-500 rounded-md opacity-90" />
-                      <span className="relative z-10 text-[10px] font-bold text-white px-2">12 Thg 7 - 18 Thg 7 (Done 45%)</span>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-4 text-xs">
-                    <span className="w-44 font-semibold truncate shrink-0">2. Realtime Stopwatch Engine</span>
-                    <div className="flex-1 bg-muted h-7 rounded-md relative overflow-hidden flex items-center px-2">
-                      <div className="absolute left-[30%] top-0 bottom-0 w-[50%] bg-gradient-to-r from-indigo-500 to-violet-500 rounded-md" />
-                      <span className="relative z-10 text-[10px] font-bold text-white px-2">16 Thg 7 - 24 Thg 7 (In Progress)</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {activeViewTab === "table" && (
-              <div className="space-y-4 animate-fade-in">
-                <div className="flex items-center justify-between pb-3 border-b text-xs text-muted-foreground">
-                  <span className="font-semibold text-foreground">📋 Bảng Dữ Liệu Notion-Style Grid</span>
-                  <Badge variant="secondary" className="bg-violet-500/10 text-violet-600">Structured Data</Badge>
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-xs text-left">
-                    <thead>
-                      <tr className="border-b bg-muted/50 text-muted-foreground font-semibold">
-                        <th className="p-2.5">Tiêu đề Card</th>
-                        <th className="p-2.5">Cột (Status)</th>
-                        <th className="p-2.5">Người phụ trách</th>
-                        <th className="p-2.5">Logged / Estimate</th>
-                        <th className="p-2.5">Hạn chót</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y">
-                      <tr>
-                        <td className="p-2.5 font-medium">Bấm giờ Task Stopwatch Realtime</td>
-                        <td className="p-2.5"><Badge variant="outline" className="text-amber-600">In Progress</Badge></td>
-                        <td className="p-2.5">Quang Tran</td>
-                        <td className="p-2.5 font-mono text-indigo-600 font-bold">1h 42m / 2.0h</td>
-                        <td className="p-2.5 text-muted-foreground">26 Thg 7</td>
-                      </tr>
-                      <tr>
-                        <td className="p-2.5 font-medium">Xuất & Nhập Board JSON Backup</td>
-                        <td className="p-2.5"><Badge variant="outline" className="text-emerald-600">Done</Badge></td>
-                        <td className="p-2.5">Team Member</td>
-                        <td className="p-2.5 font-mono text-emerald-600 font-bold">3.0h / 3.0h</td>
-                        <td className="p-2.5 text-muted-foreground">25 Thg 7</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      </section>
-
-      {/* 🤖 CORE FEATURE #2: SMART AI BREAKDOWN SHOWCASE SECTION (Text Left, Demo Right) */}
-      <section id="ai-breakdown" className="py-20 bg-muted/30 border-t border-border/40">
-        <div className="container mx-auto max-w-7xl px-4 sm:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-            {/* Left Description */}
-            <div className="lg:col-span-5 space-y-6 text-left">
-              <Badge variant="outline" className="border-indigo-500/30 text-indigo-600 bg-indigo-500/10 font-bold">
-                CORE #2 · SMART AI SUB-TASK ENGINE
-              </Badge>
-              <h2 className="text-3xl font-extrabold sm:text-4xl tracking-tight leading-tight">
-                Tự Động Phân Rã Công Việc Với AI
-              </h2>
-              <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
-                Biến các ý tưởng công việc phức tạp thành danh sách{" "}
-                <strong className="font-semibold text-foreground">3-5 sub-tasks chi tiết, thực tế và sẵn sàng hành động</strong> bằng Tiếng Việt chỉ trong{" "}
-                <strong className="font-semibold text-foreground">1-Click</strong>.
-              </p>
-              <ul className="space-y-3 text-xs sm:text-sm">
-                <li className="flex items-center gap-2 font-medium">
-                  <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-                  <span>Nút "✨ AI Breakdown" được tích hợp sẵn trong Card Detail.</span>
-                </li>
-                <li className="flex items-center gap-2 font-medium">
-                  <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-                  <span>Phân tích chính xác ngữ cảnh Tiêu đề & Mô tả công việc.</span>
-                </li>
-                <li className="flex items-center gap-2 font-medium">
-                  <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-                  <span>Tự động chèn Checklist items chuẩn hóa vào CSDL PostgreSQL.</span>
-                </li>
-              </ul>
-            </div>
-
-            {/* Right Interactive AI Demo Panel */}
-            <div className="lg:col-span-7">
-              <div className="rounded-2xl border border-indigo-500/30 bg-card p-6 shadow-xl text-left space-y-5 relative overflow-hidden">
-                <div className="flex items-center justify-between border-b pb-3">
-                  <div className="flex items-center gap-2.5">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
-                      <Sparkles className="h-4 w-4" />
-                    </div>
-                    <div>
-                      <h4 className="font-bold text-sm text-foreground">Thẻ: Xây dựng trang Đăng nhập & Đăng ký</h4>
-                      <p className="text-[11px] text-muted-foreground">Mã hóa bcrypt, phát hành JWT token & Google OAuth</p>
-                    </div>
-                  </div>
-                  <Button
-                    size="sm"
-                    onClick={() => navigate(user ? "/workspaces" : "/register")}
-                    className="h-8 px-3.5 bg-gradient-to-r from-indigo-600 to-purple-600 text-white font-bold text-xs shadow-sm hover:opacity-90"
+          <div className="mt-4 w-full max-w-sm rounded-2xl border border-white/10 bg-zinc-900/80 p-5 backdrop-blur-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] lg:absolute lg:-bottom-8 lg:right-0 lg:mt-0">
+            <p className="text-sm font-semibold text-white">Chuỗi dự phòng nhà cung cấp</p>
+            <div className="mt-3 flex flex-wrap items-center gap-1.5">
+              {AI_PROVIDERS.map((name, idx) => (
+                <React.Fragment key={name}>
+                  <span
+                    className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-xs text-zinc-300"
+                    style={{ fontFamily: MONO }}
                   >
-                    <Sparkles className="mr-1.5 h-3.5 w-3.5 fill-white" />
-                    ✨ AI Breakdown
-                  </Button>
-                </div>
-
-                {/* AI Sub-tasks Result Output */}
-                <div className="rounded-xl border border-indigo-500/20 bg-indigo-500/5 p-4 space-y-2.5">
-                  <div className="flex items-center justify-between text-xs font-bold text-indigo-700 dark:text-indigo-300 mb-1">
-                    <span className="flex items-center gap-1.5">
-                      <Sparkles className="h-3.5 w-3.5 text-indigo-500" />
-                      Danh sách Sub-tasks do AI phân tích:
-                    </span>
-                    <Badge variant="outline" className="border-emerald-500/40 text-emerald-600 bg-emerald-500/10 text-[10px]">100% Accuracy</Badge>
-                  </div>
-
-                  <div className="space-y-2">
-                    <div className="flex items-center gap-2.5 rounded-lg border border-border/60 bg-background p-2.5 shadow-2xs">
-                      <div className="flex h-4 w-4 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-600 font-bold text-[10px]">✓</div>
-                      <span className="text-xs font-semibold text-foreground">1. Khởi tạo Prisma Schema cho dữ liệu Người dùng và nạp Migration CSDL</span>
-                    </div>
-                    <div className="flex items-center gap-2.5 rounded-lg border border-border/60 bg-background p-2.5 shadow-2xs">
-                      <div className="flex h-4 w-4 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-600 font-bold text-[10px]">✓</div>
-                      <span className="text-xs font-semibold text-foreground">2. Viết REST API Controller xử lý Đăng ký, Đăng nhập và Refresh Token</span>
-                    </div>
-                    <div className="flex items-center gap-2.5 rounded-lg border border-border/60 bg-background p-2.5 shadow-2xs">
-                      <div className="flex h-4 w-4 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-600 font-bold text-[10px]">✓</div>
-                      <span className="text-xs font-semibold text-foreground">3. Thiết kế giao diện Form Đăng nhập với React Hook Form & Zod Validation</span>
-                    </div>
-                    <div className="flex items-center gap-2.5 rounded-lg border border-border/60 bg-background p-2.5 shadow-2xs">
-                      <div className="flex h-4 w-4 items-center justify-center rounded-full bg-indigo-500/20 text-indigo-600 font-bold text-[10px]">4</div>
-                      <span className="text-xs font-semibold text-foreground">4. Tích hợp luồng gửi Email khôi phục mật khẩu qua SMTP Nodemailer</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
+                    {name}
+                  </span>
+                  {idx < AI_PROVIDERS.length - 1 ? <ArrowRight className="h-3 w-3 text-zinc-600" /> : null}
+                </React.Fragment>
+              ))}
             </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 🌟 CORE FEATURE #3: REALTIME TASK STOPWATCH & TIME TRACKING (Demo Left, Text Right) */}
-      <section id="time-tracking" className="py-20 bg-background border-t border-border/40">
-        <div className="container mx-auto max-w-7xl px-4 sm:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-            {/* Left Interactive Live Stopwatch Panel */}
-            <div className="lg:col-span-7 order-2 lg:order-1">
-              <div className="rounded-2xl border bg-card p-6 sm:p-8 shadow-xl text-left space-y-6 relative overflow-hidden">
-                <div className="flex items-center justify-between border-b pb-4">
-                  <div className="flex items-center gap-3">
-                    <div className="h-10 w-10 rounded-full bg-indigo-500/10 flex items-center justify-center text-indigo-600">
-                      <Clock className="h-5 w-5" />
-                    </div>
-                    <div>
-                      <h4 className="font-bold text-sm">Task: Tích hợp Payment Gateway Production</h4>
-                      <span className="text-xs text-muted-foreground">Assignee: Quang Tran (Logged Time)</span>
-                    </div>
-                  </div>
-                  <Badge variant="outline" className={isTimerRunning ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/30" : "bg-muted text-muted-foreground"}>
-                    {isTimerRunning ? "🟢 Running" : "⏸️ Paused"}
-                  </Badge>
-                </div>
-
-                {/* Ticking Timer Display */}
-                <div className="flex flex-col sm:flex-row items-center justify-between gap-6 bg-muted/40 p-6 rounded-xl border">
-                  <div>
-                    <div className="text-[10px] font-semibold uppercase text-muted-foreground tracking-wider">Thời gian đang chạy</div>
-                    <div className="text-4xl sm:text-5xl font-extrabold font-mono text-indigo-600 mt-1">
-                      {formatTimer(timerSeconds)}
-                    </div>
-                  </div>
-
-                  <Button
-                    onClick={() => setIsTimerRunning(!isTimerRunning)}
-                    size="lg"
-                    className={`h-12 px-6 text-sm font-bold shadow-md transition-all ${
-                      isTimerRunning
-                        ? "bg-rose-600 hover:bg-rose-700 text-white"
-                        : "bg-emerald-600 hover:bg-emerald-700 text-white"
-                    }`}
-                  >
-                    {isTimerRunning ? (
-                      <>
-                        <Pause className="mr-2 h-4 w-4 fill-white" />
-                        Tạm dừng Bấm giờ
-                      </>
-                    ) : (
-                      <>
-                        <Play className="mr-2 h-4 w-4 fill-white" />
-                        Tiếp tục Bấm giờ
-                      </>
-                    )}
-                  </Button>
-                </div>
-
-                {/* Logged vs Estimate Progress Bar */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between text-xs font-semibold">
-                    <span>Tiến độ Thực tế vs Ước tính (Logged / Estimate)</span>
-                    <span className="text-indigo-600 font-mono font-bold">1h 42m / 3h 00m (57%)</span>
-                  </div>
-                  <div className="h-3 w-full bg-muted rounded-full overflow-hidden">
-                    <div className="h-full bg-gradient-to-r from-blue-500 to-indigo-600 w-[57%] rounded-full transition-all duration-500" />
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Right Description */}
-            <div className="lg:col-span-5 space-y-6 text-left order-1 lg:order-2">
-              <Badge variant="outline" className="border-indigo-500/30 text-indigo-600 bg-indigo-500/10 font-bold">
-                CORE #3 · BẤM GIỜ & QUẢN LÝ THỜI GIAN
-              </Badge>
-              <h2 className="text-3xl font-extrabold sm:text-4xl tracking-tight leading-tight">
-                Đồng Hồ Bấm Giờ Realtime 0ms Optimistic UI
-              </h2>
-              <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
-                Đo lường thời gian làm việc thực tế (<strong className="font-semibold text-foreground">Logged Hours</strong>) so với số giờ ước tính (<strong className="font-semibold text-foreground">Estimate Hours</strong>) với độ chính xác đến từng giây.
-              </p>
-              <ul className="space-y-3 text-xs sm:text-sm">
-                <li className="flex items-center gap-2 font-medium">
-                  <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-                  <span>Bấm giờ trực tiếp trên Card với phản hồi 0ms.</span>
-                </li>
-                <li className="flex items-center gap-2 font-medium">
-                  <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-                  <span>Cập nhật tiến độ % hoàn thành tự động.</span>
-                </li>
-                <li className="flex items-center gap-2 font-medium">
-                  <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-                  <span>Đồng bộ trạng thái đang chạy giữa các thành viên.</span>
-                </li>
-              </ul>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 🌟 CORE FEATURE #4: CHAT-TO-CARD & #CARD MENTIONS ENGINE (Text Left, Demo Right) */}
-      <section id="chat-to-card" className="py-20 bg-muted/30 border-t border-border/40">
-        <div className="container mx-auto max-w-7xl px-4 sm:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-            {/* Left Description */}
-            <div className="lg:col-span-5 space-y-6 text-left">
-              <Badge variant="outline" className="border-blue-500/30 text-blue-600 bg-blue-500/10 font-bold">
-                CORE #4 · CHAT & MENTION ENGINE
-              </Badge>
-              <h2 className="text-3xl font-extrabold sm:text-4xl tracking-tight leading-tight">
-                Kết Nối Thông Suốt Giữa Chat & Kanban
-              </h2>
-              <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
-                Biến bất kỳ tin nhắn thảo luận nào thành Card công việc mới chỉ với 1 click. Gõ <code className="text-xs bg-muted px-1.5 py-0.5 rounded font-mono text-indigo-600 font-bold">#</code> để tự động gợi ý và tạo Chip tương tác mở thẳng Card.
-              </p>
-              <ul className="space-y-3 text-xs sm:text-sm">
-                <li className="flex items-center gap-2 font-medium">
-                  <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-                  <span>Menu ngữ cảnh 1-click "Tạo Card từ tin nhắn".</span>
-                </li>
-                <li className="flex items-center gap-2 font-medium">
-                  <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-                  <span>Autocomplete gợi ý danh sách Card khi gõ `#`.</span>
-                </li>
-                <li className="flex items-center gap-2 font-medium">
-                  <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-                  <span>Chip #Card tương tác mở trực tiếp Modal Card Detail.</span>
-                </li>
-              </ul>
-            </div>
-
-            {/* Right Interactive Chat Showcase */}
-            <div className="lg:col-span-7">
-              <div className="rounded-2xl border bg-card p-6 shadow-xl space-y-4 text-left">
-                <div className="flex items-center justify-between border-b pb-3 text-xs">
-                  <div className="flex items-center gap-2 font-bold">
-                    <MessageSquare className="h-4 w-4 text-blue-600" />
-                    <span>Board Chat Panel — Realtime Discussion</span>
-                  </div>
-                  <Badge variant="secondary" className="bg-blue-500/10 text-blue-600">Chat-to-Card Ready</Badge>
-                </div>
-
-                {/* Chat Message Item with Convert Button */}
-                <div className="p-3.5 rounded-xl bg-muted/40 border space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-foreground">Nguyễn Văn A</span>
-                    <span className="text-[10px] text-muted-foreground">10:42 AM</span>
-                  </div>
-                  <p className="text-xs text-foreground leading-relaxed">
-                    "Cần bổ sung giao diện đăng nhập bằng OAuth Google cho dự án tuần tới."
-                  </p>
-
-                  <div className="pt-2 flex justify-end">
-                    <Button size="sm" variant="outline" className="h-7 text-[11px] font-bold border-indigo-500/40 text-indigo-600 hover:bg-indigo-500/10">
-                      <Sparkles className="mr-1.5 h-3 w-3" />
-                      Tạo Card từ tin nhắn này
-                    </Button>
-                  </div>
-                </div>
-
-                {/* Interactive Mention Chips Message */}
-                <div className="p-3.5 rounded-xl bg-blue-500/5 border border-blue-500/20 space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-blue-600">Trần Văn B</span>
-                    <span className="text-[10px] text-muted-foreground">10:45 AM</span>
-                  </div>
-                  <p className="text-xs text-foreground leading-relaxed">
-                    Tôi đã kiểm tra thẻ công việc{" "}
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-500/20 text-blue-700 font-bold text-[11px] border border-blue-500/30">
-                      #OAuth-Google-Login
-                    </span>{" "}
-                    rồi nhé!
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 🌟 CORE FEATURE #5: BOARD JSON BACKUP & RESTORE (Demo Left, Text Right) */}
-      <section id="json-backup" className="py-20 bg-background border-t border-border/40">
-        <div className="container mx-auto max-w-7xl px-4 sm:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-            {/* Left Interactive Demo Panel */}
-            <div className="lg:col-span-7 order-2 lg:order-1">
-              <div className="rounded-2xl border bg-card p-6 sm:p-8 shadow-xl text-left space-y-6">
-                <div className="flex items-center justify-between border-b pb-4">
-                  <div className="flex items-center gap-3">
-                    <div className="h-10 w-10 rounded-full bg-emerald-500/10 flex items-center justify-center text-emerald-600">
-                      <Download className="h-5 w-5" />
-                    </div>
-                    <div>
-                      <h4 className="font-bold text-sm">JSON Data Backup & Restoration Engine</h4>
-                      <span className="text-xs text-muted-foreground">Full Board Hierarchy Serialization</span>
-                    </div>
-                  </div>
-                  <Badge variant="outline" className="bg-emerald-500/10 text-emerald-600 border-emerald-500/30">
-                    100% Data Safe
-                  </Badge>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {/* Export Box */}
-                  <div className="p-4 rounded-xl border bg-muted/30 space-y-3">
-                    <h5 className="font-bold text-xs">1. Xuất file JSON (Export)</h5>
-                    <p className="text-[11px] text-muted-foreground">Tải về file sao lưu dự án bảo mật dạng JSON.</p>
-                    <Button
-                      onClick={() => setBackupDownloaded(true)}
-                      variant="outline"
-                      size="sm"
-                      className="w-full text-xs font-bold border-emerald-500/40 text-emerald-600 hover:bg-emerald-500/10"
-                    >
-                      <Download className="mr-1.5 h-3.5 w-3.5" />
-                      {backupDownloaded ? "✓ Đã tải file backup.json" : "Xuất File JSON Demo"}
-                    </Button>
-                  </div>
-
-                  {/* Restore Box */}
-                  <div className="p-4 rounded-xl border bg-muted/30 space-y-3">
-                    <h5 className="font-bold text-xs">2. Khôi phục Board (Import)</h5>
-                    <p className="text-[11px] text-muted-foreground">Tái tạo lại Board mới từ dữ liệu sao lưu.</p>
-                    <Button
-                      onClick={() => setBackupRestored(true)}
-                      size="sm"
-                      className="w-full text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700"
-                    >
-                      <Sparkles className="mr-1.5 h-3.5 w-3.5" />
-                      {backupRestored ? "✓ Đã phục hồi Board thành công!" : "Nhập File JSON Restore"}
-                    </Button>
-                  </div>
-                </div>
-
-                {/* Simulated JSON Preview */}
-                <div className="p-3 bg-muted rounded-lg border text-[11px] font-mono text-muted-foreground overflow-hidden">
-                  <div className="flex items-center justify-between pb-1 border-b mb-1 text-[10px] font-bold text-foreground">
-                    <span>teamhub_board_backup.json</span>
-                    <span className="text-emerald-600">42.5 KB</span>
-                  </div>
-                  <pre className="text-[10px] text-emerald-600 leading-tight">
-{`{
-  "title": "Dự án TeamHub SaaS 2026",
-  "lists": [
-    { "name": "Cần làm", "cards": [{ "title": "Bấm giờ Realtime", "estimateMinutes": 180 }] }
-  ]
-}`}
-                  </pre>
-                </div>
-              </div>
-            </div>
-
-            {/* Right Description */}
-            <div className="lg:col-span-5 space-y-6 text-left order-1 lg:order-2">
-              <Badge variant="outline" className="border-emerald-500/30 text-emerald-600 bg-emerald-500/10 font-bold">
-                CORE #5 · AN TOÀN & SAO LƯU DỮ LIỆU
-              </Badge>
-              <h2 className="text-3xl font-extrabold sm:text-4xl tracking-tight leading-tight">
-                Sao Lưu & Phục Hồi Dữ Liệu Board 1-Click
-              </h2>
-              <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
-                Xuất toàn bộ cấu hình Bảng, Cột, Thẻ, Checklist và Nhãn thành file JSON chuẩn hóa. Khôi phục dự án bất kỳ lúc nào với độ an toàn 100%.
-              </p>
-              <ul className="space-y-3 text-xs sm:text-sm">
-                <li className="flex items-center gap-2 font-medium">
-                  <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-                  <span>Xuất file JSON cấu trúc đầy đủ 1-click.</span>
-                </li>
-                <li className="flex items-center gap-2 font-medium">
-                  <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-                  <span>Nhập JSON tái tạo lại toàn bộ Board mới lập tức.</span>
-                </li>
-                <li className="flex items-center gap-2 font-medium">
-                  <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-                  <span>Bảo toàn 100% Checklist, Thẻ, và Nhãn phân loại.</span>
-                </li>
-              </ul>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Grid Features */}
-      <section id="features-grid" className="py-20 bg-muted/20 border-t border-border/40">
-        <div className="container mx-auto max-w-7xl px-4 sm:px-8">
-          <div className="text-center max-w-3xl mx-auto mb-16">
-            <h2 className="text-3xl font-extrabold sm:text-4xl tracking-tight">
-              Bộ Công Cụ Quản Trị, Thống Kê & Bảo Mật Nâng Cao
-            </h2>
-            <p className="mt-4 text-sm sm:text-base text-muted-foreground">
-              Đảm bảo an toàn dữ liệu 100% và tốc độ phản hồi tức thì cho toàn bộ team.
+            <p className="mt-3 text-xs leading-relaxed text-zinc-500">
+              Nhà cung cấp lỗi hoặc hết hạn mức, hệ thống tự chuyển sang bên kế tiếp.
             </p>
           </div>
+        </Reveal>
+      </section>
 
-          <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3 text-left">
-            <div className="rounded-2xl border bg-card p-6 shadow-xs hover:shadow-md transition-shadow">
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600 mb-5">
-                <Filter className="h-6 w-6" />
-              </div>
-              <h3 className="text-lg font-bold">Bộ Lọc Thẻ Thông Minh (Advanced Filter)</h3>
-              <p className="mt-2 text-xs sm:text-sm text-muted-foreground leading-relaxed">
-                Nút lọc nhanh "Thẻ của tôi" 1-click, lọc theo thành viên phụ trách, nhãn màu và tình trạng hạn chót mượt mà trên mọi chế độ xem.
-              </p>
-            </div>
+      {/* Supporting features (bento with visual variation) */}
+      <section className="border-t border-white/5 bg-zinc-950/50">
+        <div className="mx-auto max-w-7xl px-5 py-24 sm:px-8 md:py-32">
+          <Reveal>
+            <H2>Đủ đầy cho vận hành thực tế.</H2>
+          </Reveal>
 
-            <div className="rounded-2xl border bg-card p-6 shadow-xs hover:shadow-md transition-shadow">
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-500/10 text-indigo-600 mb-5">
-                <BarChart3 className="h-6 w-6" />
-              </div>
-              <h3 className="text-lg font-bold">Báo Cáo & Thống Kê Hiệu Suất (Executive Analytics)</h3>
-              <p className="mt-2 text-xs sm:text-sm text-muted-foreground leading-relaxed">
-                Thống kê trực quan tiến độ dự án, tỷ lệ thẻ hoàn thành đúng hạn/quá hạn, biểu đồ khối lượng công việc và hiệu suất thời gian thực.
-              </p>
-            </div>
+          <div className="mt-14 grid grid-cols-1 gap-4 md:grid-cols-12">
+            <Reveal className="md:col-span-5">
+              <ImageTile
+                src="/landing/chat.png"
+                alt="Phòng chat của Board"
+                title="Board Chat và Chat-to-Card"
+                desc="Phòng chat riêng cho từng Board, biến tin nhắn quan trọng thành thẻ chỉ với một thao tác."
+                heightClass="h-60"
+              />
+            </Reveal>
+            <Reveal delay={80} className="md:col-span-4">
+              <ImageTile
+                src="/landing/command-palette.jpg"
+                alt="Command Palette tìm kiếm nhanh"
+                title="Tìm kiếm nhanh Ctrl + K"
+                desc="Nhảy tới Workspace, trang cá nhân hoặc đổi giao diện từ bất kỳ đâu."
+                heightClass="h-60"
+              />
+            </Reveal>
+            <Reveal delay={160} className="md:col-span-3">
+              <TextTile
+                icon={Download}
+                title="Sao lưu và khôi phục JSON"
+                desc="Xuất toàn bộ Board và khôi phục nguyên trạng sang Workspace khác."
+                className="h-full min-h-[18rem]"
+              />
+            </Reveal>
 
-            <div className="rounded-2xl border bg-card p-6 shadow-xs hover:shadow-md transition-shadow">
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-violet-500/10 text-violet-600 mb-5">
-                <ShieldCheck className="h-6 w-6" />
-              </div>
-              <h3 className="text-lg font-bold">Phân Quyền Vai Trò Enterprise</h3>
-              <p className="mt-2 text-xs sm:text-sm text-muted-foreground leading-relaxed">
-                Phân quyền chặt chẽ giữa OWNER, ADMIN và MEMBER. Kiểm soát quyền tạo, chỉnh sửa và truy cập tài nguyên dự án an toàn.
-              </p>
-            </div>
+            <Reveal className="md:col-span-4">
+              <ImageTile
+                src="/landing/audit-log.png"
+                alt="Nhật ký hoạt động của Board"
+                title="Nhật ký hoạt động"
+                desc="Mọi thao tác tạo, di chuyển, Done, Cancel đều có dấu vết rõ ràng."
+                heightClass="h-60"
+              />
+            </Reveal>
+            <Reveal delay={80} className="md:col-span-3">
+              <TextTile
+                icon={Database}
+                title="S3 trực tiếp và Worker nền"
+                desc="Tải tệp thẳng lên S3, Worker độc lập lo nhắc hẹn qua email và dọn tệp rác."
+                className="h-full min-h-[18rem]"
+              />
+            </Reveal>
+            <Reveal delay={160} className="md:col-span-5">
+              <ImageTile
+                src="/landing/background.png"
+                alt="Tùy chỉnh hình nền gradient cho Board"
+                title="Hình nền Gradient cho từng Board"
+                desc="Chọn hai tông màu và kéo tỷ lệ chia, giao diện Sáng hoặc Tối đồng bộ toàn hệ thống."
+                heightClass="h-60"
+              />
+            </Reveal>
           </div>
         </div>
       </section>
 
-      {/* CTA Bottom Banner */}
-      <section className="py-20 bg-gradient-to-tr from-blue-600 via-indigo-600 to-violet-600 text-white relative overflow-hidden">
-        <div className="container mx-auto max-w-5xl px-4 sm:px-8 text-center relative z-10">
-          <h2 className="text-3xl font-extrabold sm:text-4xl tracking-tight">
-            Sẵn sàng nâng tầm hiệu suất làm việc nhóm của bạn?
+      {/* Final CTA */}
+      <section className="relative overflow-hidden">
+        <div className="pointer-events-none absolute left-1/2 top-1/2 h-[420px] w-[820px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-indigo-600/20 blur-[130px]" />
+        <Reveal className="relative mx-auto max-w-4xl px-5 py-28 text-center sm:px-8 md:py-36">
+          <h2 className="text-4xl font-semibold leading-[1.06] tracking-tight text-white md:text-6xl">
+            Sẵn sàng làm việc gọn gàng hơn?
           </h2>
-          <p className="mt-4 text-base opacity-90 max-w-xl mx-auto">
-            Trải nghiệm toàn bộ tính năng quản lý dự án hiện đại và mượt mà của TeamHub ngay hôm nay.
+          <p className="mx-auto mt-6 max-w-[48ch] text-base leading-relaxed text-zinc-400 md:text-lg">
+            Tạo Workspace đầu tiên, phân quyền cho nhóm và chạy Sprint theo tuần ngay hôm nay.
           </p>
-          <div className="mt-8 flex flex-wrap justify-center gap-4">
-            <Button
-              size="lg"
-              onClick={() => navigate(user ? "/workspaces" : "/register")}
-              className="h-12 px-8 text-sm font-bold bg-white text-indigo-700 hover:bg-slate-100 shadow-lg"
-            >
-              Đăng ký tài khoản ngay
-            </Button>
+          <div className="mt-10 flex flex-wrap items-center justify-center gap-3">
+            <PrimaryButton onClick={goStart} large>
+              {startLabel}
+              <ArrowRight className="h-4 w-4" />
+            </PrimaryButton>
+            {!user ? (
+              <GhostButton onClick={() => navigate("/login")} large>
+                Đăng nhập
+              </GhostButton>
+            ) : null}
           </div>
-        </div>
+        </Reveal>
       </section>
 
       {/* Footer */}
-      <footer className="border-t border-slate-800/80 bg-slate-950 py-10 text-xs text-slate-400">
-        <div className="container mx-auto max-w-7xl px-4 sm:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5 font-bold text-white">
-            <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-gradient-to-tr from-blue-600 to-indigo-600 text-white shadow-sm">
-              <Zap className="h-3.5 w-3.5 fill-white" />
-            </div>
-            <span className="text-sm font-extrabold bg-gradient-to-r from-blue-400 via-indigo-300 to-purple-400 bg-clip-text text-transparent">
-              TeamHub Enterprise © 2026
+      <footer className="border-t border-white/10 py-10">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-5 px-5 text-sm text-zinc-500 sm:px-8">
+          <div className="flex items-center gap-2.5 text-zinc-300">
+            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-white text-zinc-950">
+              <Zap className="h-3.5 w-3.5" strokeWidth={2.25} />
             </span>
+            <span className="font-semibold">TeamHub</span>
           </div>
-          <div className="text-slate-400 font-medium">
-            Built with React 19, TypeScript, Express, Prisma, Redis & Socket.IO.
+          <p>Đồ án của Trần Vũ Quang</p>
+          <div className="flex items-center gap-6">
+            <a href="#views" className="transition-colors hover:text-white">
+              Góc nhìn
+            </a>
+            <a href="#sprints" className="transition-colors hover:text-white">
+              Sprint
+            </a>
+            <a href="#rbac" className="transition-colors hover:text-white">
+              Phân quyền
+            </a>
           </div>
         </div>
       </footer>

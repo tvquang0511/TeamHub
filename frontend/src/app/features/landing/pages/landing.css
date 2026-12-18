@@ -1,0 +1,134 @@
+/* Landing page only. Locked dark theme, one indigo accent, one corner-radius scale
+   (pill for interactive, 16px for surfaces). Motion is limited to: hero entrance,
+   scroll reveal, tab cross-fade, hover feedback and a single logo marquee. */
+
+.lp-root {
+  background: #07070a;
+  color: #d4d4d8;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.lp-grid-bg {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+  background-size: 56px 56px;
+  -webkit-mask-image: radial-gradient(ellipse 75% 60% at 50% 0%, #000 25%, transparent 100%);
+  mask-image: radial-gradient(ellipse 75% 60% at 50% 0%, #000 25%, transparent 100%);
+}
+
+/* Scroll reveal (toggled via data-in by IntersectionObserver, no React state) */
+.lp-reveal {
+  opacity: 0;
+  transform: translateY(28px);
+  transition:
+    opacity 0.8s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+  transition-delay: var(--lp-delay, 0ms);
+}
+.lp-reveal[data-in="true"] {
+  opacity: 1;
+  transform: none;
+}
+
+/* Hero entrance */
+@keyframes lp-rise {
+  from {
+    opacity: 0;
+    transform: translateY(22px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.lp-rise {
+  animation: lp-rise 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: var(--lp-delay, 0ms);
+}
+
+/* Hero product frame: tilted in 3D, settles flat on hover */
+.lp-tilt {
+  transform: perspective(2000px) rotateY(-9deg) rotateX(4deg);
+  transform-origin: left center;
+  transition: transform 0.9s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.lp-tilt:hover {
+  transform: perspective(2000px) rotateY(0deg) rotateX(0deg);
+}
+
+/* Tab content cross-fade */
+@keyframes lp-pane {
+  from {
+    opacity: 0;
+    transform: scale(0.985) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.lp-pane {
+  animation: lp-pane 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Cursor spotlight on bento tiles (variables written straight to the DOM) */
+.lp-spot {
+  position: relative;
+  isolation: isolate;
+}
+.lp-spot::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  background: radial-gradient(
+    380px circle at var(--mx, 50%) var(--my, 0%),
+    rgba(129, 140, 248, 0.18),
+    transparent 62%
+  );
+}
+.lp-spot:hover::before {
+  opacity: 1;
+}
+
+/* Logo marquee (the only one on the page) */
+@keyframes lp-marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+.lp-marquee {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 12%, #000 88%, transparent);
+  mask-image: linear-gradient(to right, transparent, #000 12%, #000 88%, transparent);
+}
+.lp-marquee-track {
+  width: max-content;
+  animation: lp-marquee 42s linear infinite;
+}
+.lp-marquee:hover .lp-marquee-track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-reveal,
+  .lp-rise,
+  .lp-pane {
+    animation: none;
+    transition: none;
+    opacity: 1;
+    transform: none;
+  }
+  .lp-marquee-track {
+    animation: none;
+  }
+  .lp-tilt,
+  .lp-tilt:hover {
+    transform: none;
+  }
+}

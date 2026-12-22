@@ -1,5 +1,5 @@
-import React from "react";
-import { User, X, Calendar, Tag, Check } from "lucide-react";
+import React, { useState } from "react";
+import { User, X, Calendar, Tag, Check, SlidersHorizontal } from "lucide-react";
 import { Button } from "../../../components/ui/button";
 import { Input } from "../../../components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "../../../components/ui/popover";
@@ -28,15 +28,17 @@ export const BoardFilterBar: React.FC<BoardFilterBarProps> = ({
   onFilterChange,
   rightSlot,
 }) => {
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const members = board.members ?? [];
   const labels = board.labels ?? [];
 
-  const isFiltered =
-    filters.search ||
-    filters.onlyMyCards ||
-    filters.assigneeIds.length > 0 ||
-    filters.labelIds.length > 0 ||
-    filters.dueDate !== "all";
+  const activeFilterCount =
+    (filters.onlyMyCards ? 1 : 0) +
+    (filters.assigneeIds.length > 0 ? 1 : 0) +
+    (filters.labelIds.length > 0 ? 1 : 0) +
+    (filters.dueDate !== "all" ? 1 : 0);
+
+  const isFiltered = Boolean(filters.search) || activeFilterCount > 0;
 
   const clearFilters = () => {
     onFilterChange({
@@ -65,24 +67,45 @@ export const BoardFilterBar: React.FC<BoardFilterBarProps> = ({
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-2 px-4 py-2 bg-background/80 border-b backdrop-blur-xs text-xs">
-      {/* Search Input */}
-      <div className="relative min-w-[180px] max-w-xs">
-        <Input
-          value={filters.search}
-          onChange={(e) => onFilterChange({ ...filters, search: e.target.value })}
-          placeholder="Tìm kiếm thẻ..."
-          className="h-8 text-xs pr-7"
-        />
-        {filters.search ? (
-          <button
-            onClick={() => onFilterChange({ ...filters, search: "" })}
-            className="absolute right-2 top-2 text-muted-foreground hover:text-foreground"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        ) : null}
+    <div className="flex flex-wrap items-center gap-2 px-3 sm:px-4 py-2 bg-background/80 border-b backdrop-blur-xs text-xs">
+      {/* Search Input + Mobile Filter Toggle */}
+      <div className="flex items-center gap-2 w-full sm:w-auto">
+        <div className="relative flex-1 sm:flex-none sm:min-w-[180px] sm:max-w-xs">
+          <Input
+            value={filters.search}
+            onChange={(e) => onFilterChange({ ...filters, search: e.target.value })}
+            placeholder="Tìm kiếm thẻ..."
+            className="h-8 text-xs pr-7"
+          />
+          {filters.search ? (
+            <button
+              onClick={() => onFilterChange({ ...filters, search: "" })}
+              className="absolute right-2 top-2 text-muted-foreground hover:text-foreground"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          ) : null}
+        </div>
+
+        <Button
+          type="button"
+          variant={mobileFiltersOpen || activeFilterCount > 0 ? "secondary" : "outline"}
+          size="sm"
+          onClick={() => setMobileFiltersOpen((v) => !v)}
+          className="h-8 text-xs sm:hidden shrink-0"
+        >
+          <SlidersHorizontal className="mr-1.5 h-3.5 w-3.5" />
+          Lọc
+          {activeFilterCount > 0 ? (
+            <Badge variant="secondary" className="ml-1.5 px-1 py-0 text-[10px] bg-primary text-primary-foreground">
+              {activeFilterCount}
+            </Badge>
+          ) : null}
+        </Button>
       </div>
+
+      {/* Filter Pills (collapsible on mobile, always shown on >= sm) */}
+      <div className={`${mobileFiltersOpen ? "flex" : "hidden"} sm:flex flex-wrap items-center gap-2 w-full sm:w-auto`}>
 
       {/* Quick Filter: My Cards */}
       <Button
@@ -235,9 +258,10 @@ export const BoardFilterBar: React.FC<BoardFilterBarProps> = ({
           Xóa bộ lọc
         </Button>
       ) : null}
+      </div>
 
       {rightSlot ? (
-        <div className="ml-auto flex flex-wrap items-center gap-2">
+        <div className="w-full sm:w-auto sm:ml-auto flex flex-wrap items-center gap-2">
           {rightSlot}
         </div>
       ) : null}

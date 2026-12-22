@@ -77,12 +77,12 @@ export const BoardTimelineView: React.FC<BoardTimelineViewProps> = ({ board, onC
   };
 
   return (
-    <div className="flex flex-col h-full bg-background/95 backdrop-blur-md rounded-2xl border border-border/60 shadow-xl overflow-hidden m-4">
+    <div className="flex flex-col h-full bg-background/95 backdrop-blur-md rounded-xl sm:rounded-2xl border border-border/60 shadow-xl overflow-hidden m-1 sm:m-4">
       {/* Timeline Controls */}
-      <div className="flex items-center justify-between border-b px-6 py-4 bg-muted/30">
-        <div className="flex items-center gap-3">
-          <CalendarIcon className="h-5 w-5 text-primary" />
-          <h2 className="text-lg font-bold">Dòng thời gian (Timeline & Gantt)</h2>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b px-3 sm:px-6 py-3 sm:py-4 bg-muted/30 gap-2.5">
+        <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
+          <CalendarIcon className="h-5 w-5 text-primary shrink-0" />
+          <h2 className="text-base sm:text-lg font-bold">Dòng thời gian</h2>
           <span className="text-xs text-muted-foreground bg-muted px-2.5 py-1 rounded-full border border-border/40">
             {startDateWindow?.toLocaleDateString("vi-VN", { month: "short", day: "numeric" })} —{" "}
             {endDateWindow?.toLocaleDateString("vi-VN", { month: "short", day: "numeric", year: "numeric" })}
@@ -106,8 +106,8 @@ export const BoardTimelineView: React.FC<BoardTimelineViewProps> = ({ board, onC
       <div className="flex-1 overflow-auto flex flex-col">
         {/* Timeline Header Row (Days) */}
         <div className="flex border-b bg-muted/40 sticky top-0 z-10">
-          <div className="w-64 shrink-0 px-4 py-3 font-semibold text-xs text-muted-foreground border-r bg-muted/60">
-            Danh sách & Thẻ Kanban
+          <div className="w-36 sm:w-64 shrink-0 px-3 sm:px-4 py-3 font-semibold text-xs text-muted-foreground border-r bg-muted/60">
+            Danh sách & Thẻ
           </div>
           <div className="flex-1 grid grid-cols-21 min-w-[900px]">
             {timelineDays.map((d, idx) => {
@@ -163,7 +163,7 @@ export const BoardTimelineView: React.FC<BoardTimelineViewProps> = ({ board, onC
                       onClick={() => onCardClick(card.id)}
                     >
                       {/* Left: Card Title Column */}
-                      <div className="w-64 shrink-0 px-4 text-xs font-medium text-foreground truncate border-r border-border/30 flex items-center gap-2">
+                      <div className="w-36 sm:w-64 shrink-0 px-3 sm:px-4 text-xs font-medium text-foreground truncate border-r border-border/30 flex items-center gap-1.5 sm:gap-2">
                         {card.isDone ? (
                           <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
                         ) : isOverdue ? (

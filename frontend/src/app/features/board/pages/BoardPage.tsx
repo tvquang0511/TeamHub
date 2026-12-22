@@ -339,7 +339,7 @@ export const BoardPage: React.FC = () => {
   return (
     <DndProvider backend={HTML5Backend}>
       <div
-        className="flex h-[calc(100vh-3.5rem)] flex-col"
+        className="flex h-[calc(100dvh-3.5rem)] flex-col"
         style={{
           background:
             boardBackgroundToCss(boardDetail) ??
@@ -369,7 +369,7 @@ export const BoardPage: React.FC = () => {
                   value={effectiveSprintFilter}
                   onValueChange={(val) => setSelectedSprintFilter(val)}
                 >
-                  <SelectTrigger className="h-8 w-56 bg-background text-xs font-medium">
+                  <SelectTrigger className="h-8 min-w-[180px] flex-1 sm:flex-none sm:w-56 bg-background text-xs font-medium">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -441,7 +441,7 @@ export const BoardPage: React.FC = () => {
           <div className="flex min-h-0 flex-1">
             <ScrollArea className="min-w-0 flex-1">
               <div className="h-full w-max">
-                <div className="flex h-full gap-4 p-6">
+                <div className="flex h-full gap-3 p-3 sm:gap-4 sm:p-6 snap-x snap-mandatory sm:snap-none">
                   {activeBoard.lists
                     .sort((a, b) => a.position - b.position)
                     .map((list) => (
@@ -474,19 +474,19 @@ export const BoardPage: React.FC = () => {
 
         <Sheet open={chatOpen} onOpenChange={setChatOpen}>
           <SheetTrigger asChild>
-            <div className="fixed right-6 bottom-6 z-40">
+            <div className="fixed right-4 bottom-4 sm:right-6 sm:bottom-6 z-40">
               <Button
                 type="button"
                 variant="secondary"
                 size="icon"
-                className="size-12 rounded-full border shadow-sm"
+                className="size-11 sm:size-12 rounded-full border shadow-md"
                 aria-label="Chat"
               >
-                <MessageCircle className="size-6" />
+                <MessageCircle className="size-5 sm:size-6" />
               </Button>
             </div>
           </SheetTrigger>
-          <SheetContent side="right" className="p-0">
+          <SheetContent side="right" className="w-full sm:max-w-md p-0">
             <BoardChatPanel board={boardDetail} variant="sheet" onOpenCard={openCardModal} />
           </SheetContent>
         </Sheet>

@@ -28,7 +28,7 @@ export const AddListButton: React.FC<AddListButtonProps> = ({ onAdd, canWrite = 
 
   if (isAdding) {
     return (
-      <div className="min-w-70 max-w-70 rounded-lg bg-gray-100 p-3">
+      <div className="w-[84vw] max-w-[320px] sm:min-w-70 sm:max-w-70 shrink-0 snap-center sm:snap-align-none rounded-lg bg-gray-100 p-3">
         <form onSubmit={handleSubmit} className="space-y-2">
           <Input
             value={listName}
@@ -58,7 +58,7 @@ export const AddListButton: React.FC<AddListButtonProps> = ({ onAdd, canWrite = 
   return (
     <Button
       variant="ghost"
-      className="min-w-70 max-w-70 justify-start bg-white/20 text-white hover:bg-white/30"
+      className="w-[84vw] max-w-[320px] sm:min-w-70 sm:max-w-70 shrink-0 snap-center sm:snap-align-none justify-start bg-white/20 text-white hover:bg-white/30"
       onClick={() => setIsAdding(true)}
       disabled={!canWrite}
       title={!canWrite ? "Board đang ở chế độ chỉ xem" : undefined}

@@ -41,20 +41,20 @@ export const BoardTableView: React.FC<BoardTableViewProps> = ({ board, onCardCli
   }, [allCards, searchTerm, statusFilter]);
 
   return (
-    <div className="flex flex-col h-full bg-background/95 backdrop-blur-md rounded-2xl border border-border/60 shadow-xl overflow-hidden m-4">
+    <div className="flex flex-col h-full bg-background/95 backdrop-blur-md rounded-xl sm:rounded-2xl border border-border/60 shadow-xl overflow-hidden m-1 sm:m-4">
       {/* Table Header Controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b px-6 py-4 bg-muted/30 gap-4">
-        <div className="flex items-center gap-3">
-          <TableIcon className="h-5 w-5 text-primary" />
-          <h2 className="text-lg font-bold">Bảng dữ liệu hàng ngang (Table View)</h2>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b px-3 sm:px-6 py-3 sm:py-4 bg-muted/30 gap-3">
+        <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
+          <TableIcon className="h-5 w-5 text-primary shrink-0" />
+          <h2 className="text-base sm:text-lg font-bold">Bảng dữ liệu</h2>
           <span className="text-xs text-muted-foreground bg-muted px-2.5 py-1 rounded-full border border-border/40">
             {filteredCards.length} / {allCards.length} thẻ
           </span>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 w-full sm:w-auto">
           {/* Search bar */}
-          <div className="relative w-64">
+          <div className="relative w-full sm:w-64">
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input
               placeholder="Lọc tên thẻ..."
@@ -65,7 +65,7 @@ export const BoardTableView: React.FC<BoardTableViewProps> = ({ board, onCardCli
           </div>
 
           {/* Filter Pills */}
-          <div className="flex items-center gap-1 bg-muted p-1 rounded-full border border-border/40 text-xs">
+          <div className="flex items-center gap-1 bg-muted p-1 rounded-full border border-border/40 text-xs overflow-x-auto">
             <button
               onClick={() => setStatusFilter("all")}
               className={`px-3 py-1 rounded-full transition-colors ${
@@ -104,7 +104,7 @@ export const BoardTableView: React.FC<BoardTableViewProps> = ({ board, onCardCli
 
       {/* Table Data View */}
       <div className="flex-1 overflow-auto">
-        <table className="w-full text-left text-xs">
+        <table className="w-full min-w-[640px] text-left text-xs">
           <thead className="bg-muted/60 text-muted-foreground font-semibold sticky top-0 border-b border-border/40">
             <tr>
               <th className="px-6 py-3">Tiêu đề Card</th>

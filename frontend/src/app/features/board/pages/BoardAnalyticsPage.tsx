@@ -58,8 +58,11 @@ type PieItem = { id: string; name: string; color: string; value: number; pct: nu
 
 type ComputedWeeklyStats = {
   activeMembers: MemberEntry[];
+  activeTopics: MemberEntry[];
   dailyHoursRows: Array<Record<string, any>>;
   dailyTasksRows: Array<Record<string, any>>;
+  dailyTopicHoursRows: Array<Record<string, string | number>>;
+  dailyTopicTasksRows: Array<Record<string, string | number>>;
   hoursPie: PieItem[];
   tasksPie: PieItem[];
   topicHoursPie: PieItem[];
@@ -97,6 +100,16 @@ function computeWeeklyStats(
     for (const m of activeMembers) row[m.id] = 0;
     return row;
   });
+
+  const dailyTopicHoursRows = dayDateStrings.map((ymd, i) => ({
+    day: `${DAY_LABELS[i]} ${format(addDays(weekMonday, i), "dd/MM")}`,
+    ymd,
+  } as Record<string, string | number>));
+
+  const dailyTopicTasksRows = dayDateStrings.map((ymd, i) => ({
+    day: `${DAY_LABELS[i]} ${format(addDays(weekMonday, i), "dd/MM")}`,
+    ymd,
+  } as Record<string, string | number>));
 
   const memberHoursMap = new Map<string, number>();
   const memberTasksMap = new Map<string, number>();
@@ -161,6 +174,13 @@ function computeWeeklyStats(
     }
     tBucket.hours += includedCardHours;
     tBucket.tasks += 1;
+
+    if (dayIdx !== undefined) {
+      const prevH = Number(dailyTopicHoursRows[dayIdx][topicKey] ?? 0);
+      dailyTopicHoursRows[dayIdx][topicKey] = round2(prevH + includedCardHours);
+      const prevT = Number(dailyTopicTasksRows[dayIdx][topicKey] ?? 0);
+      dailyTopicTasksRows[dayIdx][topicKey] = prevT + 1;
+    }
   }
 
   const totalMemberHours = Array.from(memberHoursMap.values()).reduce((s, v) => s + v, 0);
@@ -210,10 +230,25 @@ function computeWeeklyStats(
     .filter((x) => x.value > 0)
     .sort((a, b) => b.value - a.value);
 
+  const activeTopics: MemberEntry[] = topicValues
+    .filter((t) => t.hours > 0 || t.tasks > 0)
+    .sort((a, b) => b.hours - a.hours || b.tasks - a.tasks)
+    .map((t) => ({ id: t.id, name: t.name, color: t.color }));
+
+  for (const t of activeTopics) {
+    for (let i = 0; i < 7; i++) {
+      if (dailyTopicHoursRows[i][t.id] === undefined) dailyTopicHoursRows[i][t.id] = 0;
+      if (dailyTopicTasksRows[i][t.id] === undefined) dailyTopicTasksRows[i][t.id] = 0;
+    }
+  }
+
   return {
     activeMembers,
+    activeTopics,
     dailyHoursRows,
     dailyTasksRows,
+    dailyTopicHoursRows,
+    dailyTopicTasksRows,
     hoursPie,
     tasksPie,
     topicHoursPie,
@@ -669,14 +704,86 @@ export const BoardAnalyticsPage: React.FC = () => {
           )}
         />
 
-        {/* Row 3: Topic Contribution Solid Pie Chart (Hours or Tasks) */}
+        {/* Row 3: Combined Weekly Topic Bar Chart (Hours or Tasks) */}
         <WeeklyChartRow
           boardId={boardId}
           currentUserId={currentUser?.id}
           title={(metric) =>
             metric === "hours"
-              ? "3. Tỷ trọng theo Chủ đề trong tuần (Giờ thực)"
-              : "3. Tỷ trọng theo Chủ đề trong tuần (Số Task)"
+              ? "3. Thời gian thực theo Chủ đề mỗi ngày (giờ)"
+              : "3. Số task đã Done theo Chủ đề mỗi ngày"
+          }
+          subtitle={(metric) =>
+            metric === "hours"
+              ? "7 ngày trong tuần (T2 → CN) — mỗi màu là một chủ đề"
+              : "Ghi nhận theo thời điểm bấm Done (T2 → CN) — mỗi màu là một chủ đề"
+          }
+          renderChart={(stats, metric) => {
+            const isHours = metric === "hours";
+            const data = isHours ? stats.dailyTopicHoursRows : stats.dailyTopicTasksRows;
+            return (
+              <div className="space-y-3">
+                <div className="h-96 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={data} margin={{ top: 12, right: 12, left: -12, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                      <XAxis dataKey="day" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
+                      <YAxis
+                        unit={isHours ? "h" : undefined}
+                        allowDecimals={isHours}
+                        tick={{ fontSize: 11 }}
+                        tickLine={false}
+                        axisLine={false}
+                      />
+                      <Tooltip
+                        formatter={(value, name) => {
+                          const topic = stats.activeTopics.find((t) => t.id === name);
+                          return [isHours ? `${value}h` : `${value} task`, topic?.name ?? String(name)];
+                        }}
+                      />
+                      {stats.activeTopics.map((t) => (
+                        <Bar
+                          key={t.id}
+                          dataKey={t.id}
+                          name={t.id}
+                          stackId="weekly-topic"
+                          barSize={32}
+                          fill={t.color}
+                          radius={[2, 2, 0, 0]}
+                        />
+                      ))}
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+                {stats.activeTopics.length > 0 ? (
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    {stats.activeTopics.map((t) => (
+                      <div
+                        key={t.id}
+                        className="inline-flex items-center gap-1.5 rounded-full border bg-slate-50 px-2.5 py-0.5 text-xs text-slate-700"
+                      >
+                        <span
+                          className="h-2.5 w-2.5 rounded-full shrink-0"
+                          style={{ backgroundColor: t.color }}
+                        />
+                        <span className="font-medium">{t.name}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            );
+          }}
+        />
+
+        {/* Row 4: Topic Contribution Solid Pie Chart (Hours or Tasks) */}
+        <WeeklyChartRow
+          boardId={boardId}
+          currentUserId={currentUser?.id}
+          title={(metric) =>
+            metric === "hours"
+              ? "4. Tỷ trọng theo Chủ đề trong tuần (Giờ thực)"
+              : "4. Tỷ trọng theo Chủ đề trong tuần (Số Task)"
           }
           subtitle={(metric) =>
             metric === "hours"

@@ -39,6 +39,8 @@ export const BoardPage: React.FC = () => {
     mode: "create",
   });
   const [filterDialogOpen, setFilterDialogOpen] = useState(false);
+  const [activeMobileListId, setActiveMobileListId] = useState<string | null>(null);
+  const mobileKanbanRef = React.useRef<HTMLDivElement | null>(null);
 
   const [filters, setFilters] = useState<BoardFilterState>({
     search: "",
@@ -377,33 +379,112 @@ export const BoardPage: React.FC = () => {
           activeFilterCount={activeFilterCount}
           onOpenFilterDialog={() => setFilterDialogOpen(true)}
           onClearFilters={clearAllFilters}
+          onOpenChat={() => setChatOpen(true)}
         />
 
         {viewMode === "kanban" ? (
-          <div className="flex min-h-0 flex-1">
-            <ScrollArea className="min-w-0 flex-1">
-              <div className="h-full w-max">
-                <div className="flex h-full gap-3 p-3 sm:gap-4 sm:p-6 snap-x snap-mandatory sm:snap-none">
-                  {activeBoard.lists
-                    .sort((a, b) => a.position - b.position)
-                    .map((list) => (
-                      <ListColumn
-                        key={list.id}
-                        list={list}
-                        boardId={boardId!}
-                        sprintId={sprintIdForNewCard}
-                        onListDropCommit={commitListDrop}
-                        selectedCardId={selectedCardId}
-                        onCloseSelectedCard={clearSelectedCard}
-                        canWrite={canWriteBoard}
-                      />
-                    ))}
-                  <AddListButton onAdd={handleCreateList} canWrite={canWriteBoard} />
+          <>
+            {/* Desktop/Tablet Kanban (>= sm) — unchanged */}
+            <div className="hidden sm:flex min-h-0 flex-1">
+              <ScrollArea className="min-w-0 flex-1">
+                <div className="h-full w-max">
+                  <div className="flex h-full gap-4 p-6">
+                    {[...activeBoard.lists]
+                      .sort((a, b) => a.position - b.position)
+                      .map((list) => (
+                        <ListColumn
+                          key={list.id}
+                          list={list}
+                          boardId={boardId!}
+                          sprintId={sprintIdForNewCard}
+                          onListDropCommit={commitListDrop}
+                          selectedCardId={selectedCardId}
+                          onCloseSelectedCard={clearSelectedCard}
+                          canWrite={canWriteBoard}
+                        />
+                      ))}
+                    <AddListButton onAdd={handleCreateList} canWrite={canWriteBoard} />
+                  </div>
                 </div>
+                <ScrollBar orientation="horizontal" />
+              </ScrollArea>
+            </div>
+
+            {/* Mobile Kanban (< sm) — native horizontal swipe + bottom list-jump bar */}
+            <div className="flex sm:hidden flex-col min-h-0 flex-1">
+              <div
+                ref={mobileKanbanRef}
+                onScroll={(e) => {
+                  const container = e.currentTarget;
+                  const centerX = container.scrollLeft + container.clientWidth / 2;
+                  const cols = container.querySelectorAll<HTMLElement>('[data-list-column="true"]');
+                  let closestId: string | null = null;
+                  let closestDist = Infinity;
+                  cols.forEach((col) => {
+                    const colCenter = col.offsetLeft + col.offsetWidth / 2;
+                    const dist = Math.abs(colCenter - centerX);
+                    if (dist < closestDist) {
+                      closestDist = dist;
+                      closestId = col.dataset.listId ?? null;
+                    }
+                  });
+                  if (closestId && closestId !== activeMobileListId) {
+                    setActiveMobileListId(closestId);
+                  }
+                }}
+                className="flex flex-1 min-h-0 items-start gap-3 overflow-x-auto overflow-y-hidden px-3 py-3 snap-x snap-mandatory"
+              >
+                {[...activeBoard.lists]
+                  .sort((a, b) => a.position - b.position)
+                  .map((list) => (
+                    <ListColumn
+                      key={list.id}
+                      list={list}
+                      boardId={boardId!}
+                      sprintId={sprintIdForNewCard}
+                      onListDropCommit={commitListDrop}
+                      selectedCardId={selectedCardId}
+                      onCloseSelectedCard={clearSelectedCard}
+                      canWrite={canWriteBoard}
+                    />
+                  ))}
+                <AddListButton onAdd={handleCreateList} canWrite={canWriteBoard} />
               </div>
-              <ScrollBar orientation="horizontal" />
-            </ScrollArea>
-          </div>
+
+              {activeBoard.lists.length > 0 ? (
+                <div className="shrink-0 flex items-center gap-1.5 overflow-x-auto border-t border-white/15 bg-black/25 px-3 py-2 backdrop-blur-md">
+                  {[...activeBoard.lists]
+                    .sort((a, b) => a.position - b.position)
+                    .map((list, idx) => {
+                      const isCurrent = activeMobileListId ? activeMobileListId === list.id : idx === 0;
+                      return (
+                        <button
+                          key={list.id}
+                          type="button"
+                          onClick={() => {
+                            setActiveMobileListId(list.id);
+                            const el = mobileKanbanRef.current?.querySelector<HTMLElement>(
+                              `[data-list-id="${list.id}"]`,
+                            );
+                            el?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+                          }}
+                          className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                            isCurrent
+                              ? "bg-white text-slate-900 font-semibold shadow-xs"
+                              : "bg-white/15 text-white/90 hover:bg-white/25"
+                          }`}
+                        >
+                          {list.name}{" "}
+                          <span className={isCurrent ? "text-slate-500" : "text-white/70"}>
+                            ({list.cards.length})
+                          </span>
+                        </button>
+                      );
+                    })}
+                </div>
+              ) : null}
+            </div>
+          </>
         ) : viewMode === "timeline" ? (
           <div className="flex-1 min-h-0 p-2">
             <BoardTimelineView board={activeBoard} onCardClick={openCardModal} />
@@ -416,15 +497,15 @@ export const BoardPage: React.FC = () => {
 
         <Sheet open={chatOpen} onOpenChange={setChatOpen}>
           <SheetTrigger asChild>
-            <div className="fixed right-4 bottom-4 sm:right-6 sm:bottom-6 z-40">
+            <div className="hidden sm:block fixed right-6 bottom-6 z-40">
               <Button
                 type="button"
                 variant="secondary"
                 size="icon"
-                className="size-11 sm:size-12 rounded-full border shadow-md"
+                className="size-12 rounded-full border shadow-md"
                 aria-label="Chat"
               >
-                <MessageCircle className="size-5 sm:size-6" />
+                <MessageCircle className="size-6" />
               </Button>
             </div>
           </SheetTrigger>

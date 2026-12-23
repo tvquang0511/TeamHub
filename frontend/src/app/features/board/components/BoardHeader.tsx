@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "../../../components/ui/button";
-import { ArrowLeft, Users, Lock, Unlock, Palette, Tag, BarChart3, LayoutGrid, Calendar as CalendarIcon, Table as TableIcon, History, Download, MoreVertical, FolderKanban, Zap, ChevronDown, SlidersHorizontal, X, Check } from "lucide-react";
+import { ArrowLeft, Users, Lock, Unlock, Palette, Tag, BarChart3, LayoutGrid, Calendar as CalendarIcon, Table as TableIcon, History, Download, MoreVertical, FolderKanban, Zap, ChevronDown, SlidersHorizontal, X, Check, MessageCircle } from "lucide-react";
 import { BoardMembersDialog } from "./BoardMembersDialog";
 import { BoardBackgroundDialog } from "./BoardBackgroundDialog";
 import { BoardActivityDialog } from "./BoardActivityDialog";
@@ -31,6 +31,7 @@ interface BoardHeaderProps {
   activeFilterCount?: number;
   onOpenFilterDialog?: () => void;
   onClearFilters?: () => void;
+  onOpenChat?: () => void;
 }
 
 export const BoardHeader: React.FC<BoardHeaderProps> = ({
@@ -42,6 +43,7 @@ export const BoardHeader: React.FC<BoardHeaderProps> = ({
   activeFilterCount = 0,
   onOpenFilterDialog,
   onClearFilters,
+  onOpenChat,
 }) => {
   const navigate = useNavigate();
   const [isMembersOpen, setIsMembersOpen] = useState(false);
@@ -78,9 +80,12 @@ export const BoardHeader: React.FC<BoardHeaderProps> = ({
     return "Bạn không có quyền đổi visibility của board";
   }, [board.actor, canToggleVisibility]);
 
-  const ownerMember = useMemo(
-    () => board.members?.find((m) => m.role === "OWNER"),
-    [board.members]
+  const leaderMembers = useMemo(
+    () =>
+      (board.members ?? [])
+        .filter((m) => m.role === "OWNER" || m.role === "ADMIN")
+        .sort((a, b) => (a.role === "OWNER" ? -1 : b.role === "OWNER" ? 1 : 0)),
+    [board.members],
   );
 
   const toggleVisibilityMutation = useMutation({
@@ -191,7 +196,7 @@ export const BoardHeader: React.FC<BoardHeaderProps> = ({
               variant="ghost"
               size="icon"
               className={
-                "h-7 w-7 text-white hover:bg-white/20 shrink-0 " +
+                "hidden sm:inline-flex h-7 w-7 text-white hover:bg-white/20 shrink-0 " +
                 (!canToggleVisibility ? "opacity-50" : "")
               }
               onClick={() => {
@@ -312,6 +317,20 @@ export const BoardHeader: React.FC<BoardHeaderProps> = ({
             </Button>
           ) : null}
 
+          {/* Mobile Chat Trigger (< sm, replaces floating FAB) */}
+          {onOpenChat ? (
+            <Button
+              variant="secondary"
+              size="icon"
+              onClick={onOpenChat}
+              className="h-8 w-8 sm:hidden"
+              title="Chat nhóm"
+              aria-label="Chat nhóm"
+            >
+              <MessageCircle className="h-4 w-4" />
+            </Button>
+          ) : null}
+
           {/* Mobile/Tablet Overflow Menu (< xl) */}
           <div className="flex xl:hidden items-center">
             <DropdownMenu>
@@ -320,7 +339,24 @@ export const BoardHeader: React.FC<BoardHeaderProps> = ({
                   <MoreVertical className="h-4 w-4" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-48">
+              <DropdownMenuContent align="end" className="w-52">
+                <DropdownMenuItem
+                  className="sm:hidden"
+                  onClick={() => {
+                    if (!canToggleVisibility) {
+                      toast.error(toggleDisabledReason ?? "Bạn không đủ quyền đổi visibility của board");
+                      return;
+                    }
+                    toggleVisibilityMutation.mutate();
+                  }}
+                >
+                  {visibility === "WORKSPACE" ? (
+                    <Unlock className="mr-2 h-4 w-4" />
+                  ) : (
+                    <Lock className="mr-2 h-4 w-4" />
+                  )}
+                  {visibility === "WORKSPACE" ? "Chế độ: Public" : "Chế độ: Private"}
+                </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setIsMembersOpen(true)}>
                   <Users className="mr-2 h-4 w-4" />
                   Thành viên
@@ -388,81 +424,136 @@ export const BoardHeader: React.FC<BoardHeaderProps> = ({
 
           {/* Desktop Inline Actions (>= xl) */}
           <div className="hidden xl:flex items-center gap-1.5">
-          {/* Members avatars */}
-          {ownerMember ? (
-            <div className="flex -space-x-2">
-              <Avatar className="border-2 border-white" title={`OWNER: ${ownerMember.user.displayName}`}>
-                {ownerMember.user.avatarUrl ? (
-                  <AvatarImage src={ownerMember.user.avatarUrl} alt={ownerMember.user.displayName} />
-                ) : null}
-                <AvatarFallback className="bg-blue-600 text-xs text-white">
-                  {getInitials(ownerMember.user.displayName)}
-                </AvatarFallback>
-              </Avatar>
-            </div>
-          ) : null}
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                if (!canUpdateBoardSettings) {
+                  toast.error("Bạn không đủ quyền để đổi màu nền board");
+                  return;
+                }
+                setIsBackgroundOpen(true);
+              }}
+              title="Đổi màu nền board"
+              className={`h-8 px-2.5 text-xs ${!canUpdateBoardSettings ? "opacity-50" : ""}`}
+            >
+              <Palette className="mr-1.5 h-3.5 w-3.5" />
+              Màu nền
+            </Button>
 
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => {
-              if (!canUpdateBoardSettings) {
-                toast.error("Bạn không đủ quyền để đổi màu nền board");
-                return;
-              }
-              setIsBackgroundOpen(true);
-            }}
-            title="Đổi màu nền board"
-            className={!canUpdateBoardSettings ? "opacity-50" : undefined}
-          >
-            <Palette className="mr-2 h-4 w-4" />
-            Màu nền
-          </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                if (!canManageLabelsTopics) {
+                  toast.error("Bạn không đủ quyền để quản lý labels");
+                  return;
+                }
+                setIsLabelsOpen(true);
+              }}
+              title="Xem/Tạo labels cho board"
+              className={`h-8 px-2.5 text-xs ${!canManageLabelsTopics ? "opacity-50" : ""}`}
+            >
+              <Tag className="mr-1.5 h-3.5 w-3.5" />
+              Labels
+            </Button>
 
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => {
-              if (!canManageLabelsTopics) {
-                toast.error("Bạn không đủ quyền để quản lý labels");
-                return;
-              }
-              setIsLabelsOpen(true);
-            }}
-            title="Xem/Tạo labels cho board"
-            className={!canManageLabelsTopics ? "opacity-50" : undefined}
-          >
-            <Tag className="mr-2 h-4 w-4" />
-            Labels
-          </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                if (!canManageLabelsTopics) {
+                  toast.error("Bạn không đủ quyền để quản lý chủ đề");
+                  return;
+                }
+                setIsTopicsOpen(true);
+              }}
+              title="Xem/Tạo chủ đề cho board"
+              className={`h-8 px-2.5 text-xs ${!canManageLabelsTopics ? "opacity-50" : ""}`}
+            >
+              <FolderKanban className="mr-1.5 h-3.5 w-3.5" />
+              Chủ đề
+            </Button>
 
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => {
-              if (!canManageLabelsTopics) {
-                toast.error("Bạn không đủ quyền để quản lý chủ đề");
-                return;
-              }
-              setIsTopicsOpen(true);
-            }}
-            title="Xem/Tạo chủ đề cho board"
-            className={!canManageLabelsTopics ? "opacity-50" : undefined}
-          >
-            <FolderKanban className="mr-2 h-4 w-4" />
-            Chủ đề
-          </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                if (!canViewAnalytics) {
+                  toast.error("Bạn không có quyền xem thống kê board này");
+                  return;
+                }
+                navigate(`/boards/${board.id}/analytics`);
+              }}
+              title="Xem thống kê board"
+              className={`h-8 px-2.5 text-xs ${!canViewAnalytics ? "opacity-50" : ""}`}
+            >
+              <BarChart3 className="mr-1.5 h-3.5 w-3.5" />
+              Thống kê
+            </Button>
 
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => setIsMembersOpen(true)}
-            className="h-8 px-2.5 text-xs"
-          >
-            <Users className="mr-1.5 h-3.5 w-3.5" />
-            Thành viên
-          </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={handleExportBoard}
+              title="Xuất file sao lưu dữ liệu Board (JSON)"
+              className="h-8 px-2.5 text-xs"
+            >
+              <Download className="mr-1.5 h-3.5 w-3.5 text-emerald-600" />
+              Xuất JSON
+            </Button>
+
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setIsActivityOpen(true)}
+              title="Xem nhật ký hoạt động trên board"
+              className="h-8 px-2.5 text-xs"
+            >
+              <History className="mr-1.5 h-3.5 w-3.5 text-primary" />
+              Nhật ký
+            </Button>
+
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setIsMembersOpen(true)}
+              className="h-8 px-2.5 text-xs"
+            >
+              <Users className="mr-1.5 h-3.5 w-3.5" />
+              Thành viên
+            </Button>
           </div>
+
+          {/* Owner & Admin Avatars (outermost right) */}
+          {leaderMembers.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => setIsMembersOpen(true)}
+              className="hidden sm:flex -space-x-2 pl-1 shrink-0"
+              title={leaderMembers.map((m) => `${m.role}: ${m.user.displayName}`).join(" • ")}
+            >
+              {leaderMembers.slice(0, 4).map((m) => (
+                <Avatar
+                  key={m.id}
+                  className="h-8 w-8 border-2 border-white shadow-xs"
+                  title={`${m.role}: ${m.user.displayName}`}
+                >
+                  {m.user.avatarUrl ? (
+                    <AvatarImage src={m.user.avatarUrl} alt={m.user.displayName} />
+                  ) : null}
+                  <AvatarFallback className="bg-blue-600 text-[11px] text-white">
+                    {getInitials(m.user.displayName)}
+                  </AvatarFallback>
+                </Avatar>
+              ))}
+              {leaderMembers.length > 4 ? (
+                <div className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-slate-800 text-[10px] font-semibold text-white">
+                  +{leaderMembers.length - 4}
+                </div>
+              ) : null}
+            </button>
+          ) : null}
         </div>
       </div>
 

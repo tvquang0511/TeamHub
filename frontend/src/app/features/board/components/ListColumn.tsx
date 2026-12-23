@@ -269,7 +269,8 @@ export const ListColumn: React.FC<ListColumnProps> = ({
         dropCard(node);
       }}
       data-list-column="true"
-      className={`flex h-fit w-[84vw] max-w-[320px] sm:w-72 sm:min-w-72 sm:max-w-72 shrink-0 snap-center sm:snap-align-none flex-col rounded-xl border border-border/60 bg-muted/60 backdrop-blur-md p-1.5 shadow-sm transition-all duration-200 ${
+      data-list-id={list.id}
+      className={`flex max-sm:max-h-full sm:h-fit w-[84vw] max-w-[320px] sm:w-72 sm:min-w-72 sm:max-w-72 shrink-0 snap-center sm:snap-align-none flex-col rounded-xl border border-border/60 bg-muted/60 backdrop-blur-md p-1.5 shadow-sm transition-all duration-200 ${
         isOverCard ? "bg-muted/90 ring-2 ring-primary/60 border-primary/50" : ""
       } ${isOverList ? "ring-2 ring-primary/80 scale-102" : ""} ${
         isListDragging ? "opacity-50 rotate-1 shadow-2xl" : ""
@@ -334,7 +335,7 @@ export const ListColumn: React.FC<ListColumnProps> = ({
       </div>
 
       {/* Cards */}
-      <div className="flex flex-col gap-2 px-3 pb-2">
+      <div className="flex flex-col gap-2 px-3 pb-2 max-sm:flex-1 max-sm:min-h-0 max-sm:overflow-y-auto">
         {sortedCards.map((card) => (
           <CardItem
             key={card.id}

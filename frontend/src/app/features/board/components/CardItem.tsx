@@ -108,6 +108,18 @@ export const CardItem: React.FC<CardItemProps> = ({
   const boardLabels = boardDetail?.labels ?? [];
   const boardTopics = boardDetail?.topics ?? [];
   const boardSprints = boardDetail?.sprints ?? [];
+  const boardLists = [...(boardDetail?.lists ?? [])].sort((a, b) => a.position - b.position);
+
+  const moveCardToListMutation = useMutation({
+    mutationFn: (toListId: string) => cardsApi.move(card.id, { toListId }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["board", boardId, "detail"] });
+      toast.success("Đã chuyển thẻ sang cột mới");
+    },
+    onError: (error: unknown) => {
+      toast.error(getToastErrorMessage(error, "Không thể di chuyển thẻ"));
+    },
+  });
   const canWriteBoard = boardDetail?.actor?.canWriteBoard ?? true;
   const isReadOnlyBoard = !canWriteBoard;
   const canCreateLabels =
@@ -606,8 +618,8 @@ export const CardItem: React.FC<CardItemProps> = ({
           if (!open && forceOpen) onForceClose?.();
         }}
       >
-        <DialogContent className={activePane === "comments" ? "sm:max-w-5xl" : "sm:max-w-2xl"}>
-          <div className="flex max-h-[85vh] flex-col">
+        <DialogContent className={activePane === "comments" ? "w-[calc(100vw-1rem)] sm:w-full sm:max-w-5xl max-sm:p-4" : "w-[calc(100vw-1rem)] sm:w-full sm:max-w-2xl max-sm:p-4"}>
+          <div className="flex max-h-[88dvh] sm:max-h-[85vh] flex-col">
             <DialogHeader className="shrink-0 pb-3">
               <DialogTitle>Chi tiết</DialogTitle>
               <DialogDescription className="sr-only">Chi tiết thẻ công việc</DialogDescription>
@@ -632,6 +644,33 @@ export const CardItem: React.FC<CardItemProps> = ({
                         disabled={isReadOnlyBoard}
                       />
                     </div>
+
+                    {/* Mobile Move-to-List selector (hidden on desktop web) */}
+                    {boardLists.length > 1 ? (
+                      <div className="space-y-1.5 sm:hidden">
+                        <Label>Di chuyển sang cột (List)</Label>
+                        <Select
+                          value={listId}
+                          onValueChange={(nextListId) => {
+                            if (nextListId && nextListId !== listId) {
+                              moveCardToListMutation.mutate(nextListId);
+                            }
+                          }}
+                          disabled={isReadOnlyBoard || moveCardToListMutation.isPending}
+                        >
+                          <SelectTrigger className="h-9 text-sm">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {boardLists.map((l) => (
+                              <SelectItem key={l.id} value={l.id}>
+                                {l.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    ) : null}
                     <div className="space-y-2">
                       <Label htmlFor="cardDescription">Mô tả</Label>
                       <Textarea
@@ -877,7 +916,7 @@ export const CardItem: React.FC<CardItemProps> = ({
 
                 {/* Comments pane */}
                 <div
-                  className={`h-full w-full shrink-0 overflow-y-auto border-l pl-3 pr-1 md:w-90 ${
+                  className={`h-full w-full shrink-0 overflow-y-auto md:border-l md:pl-3 pr-1 md:w-90 ${
                     activePane === "comments" ? "block" : "hidden"
                   }`}
                 >
@@ -944,22 +983,59 @@ export const CardItem: React.FC<CardItemProps> = ({
             </div>
 
             <div className="shrink-0 border-t pt-3">
-              <div className="flex justify-between">
-                <Button
-                  variant="destructive"
-                  onClick={() => {
-                    if (!canDeleteCards) {
-                      toast.error("Bạn không đủ quyền để xoá card");
-                      return;
-                    }
-                    setConfirmDelete(true);
-                  }}
-                  disabled={deleteCardMutation.isPending}
-                  className={!canDeleteCards ? "opacity-50" : undefined}
-                >
-                  <Trash2 className="mr-2 h-4 w-4" />
-                  Xoá thẻ
-                </Button>
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
+                <div className="flex items-center justify-between gap-2 sm:justify-start">
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    onClick={() => {
+                      if (!canDeleteCards) {
+                        toast.error("Bạn không đủ quyền để xoá card");
+                        return;
+                      }
+                      setConfirmDelete(true);
+                    }}
+                    disabled={deleteCardMutation.isPending}
+                    className={`sm:h-9 sm:px-4 ${!canDeleteCards ? "opacity-50" : ""}`}
+                  >
+                    <Trash2 className="mr-1.5 sm:mr-2 h-4 w-4" />
+                    Xoá thẻ
+                  </Button>
+                  <div className="flex gap-1.5 sm:hidden">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={card.isCanceled ? "default" : "outline"}
+                      onClick={() => {
+                        if (!canMarkCardDone) {
+                          toast.error("Bạn không đủ quyền để đổi trạng thái Cancel");
+                          return;
+                        }
+                        updateCardMutation.mutate({ isCanceled: !card.isCanceled });
+                      }}
+                      disabled={updateCardMutation.isPending}
+                      className={`${card.isCanceled ? "bg-rose-600 text-white hover:bg-rose-700" : ""} ${!canMarkCardDone ? "opacity-50" : ""}`}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={card.isDone ? "default" : "outline"}
+                      onClick={() => {
+                        if (!canMarkCardDone) {
+                          toast.error("Bạn không đủ quyền để đánh dấu Done");
+                          return;
+                        }
+                        setDoneMutation.mutate(!card.isDone);
+                      }}
+                      disabled={setDoneMutation.isPending}
+                      className={`${card.isDone ? "bg-emerald-600 text-white hover:bg-emerald-700" : ""} ${!canMarkCardDone ? "opacity-50" : ""}`}
+                    >
+                      Done
+                    </Button>
+                  </div>
+                </div>
                 <div className="flex gap-2">
                   <Button
                     type="button"
@@ -972,7 +1048,7 @@ export const CardItem: React.FC<CardItemProps> = ({
                       updateCardMutation.mutate({ isCanceled: !card.isCanceled });
                     }}
                     disabled={updateCardMutation.isPending}
-                    className={`${card.isCanceled ? "bg-rose-600 text-white hover:bg-rose-700" : ""} ${!canMarkCardDone ? "opacity-50" : ""}`}
+                    className={`hidden sm:inline-flex ${card.isCanceled ? "bg-rose-600 text-white hover:bg-rose-700" : ""} ${!canMarkCardDone ? "opacity-50" : ""}`}
                     title="Huỷ thẻ (không chuyển sang Sprint mới)"
                   >
                     Cancel
@@ -988,15 +1064,15 @@ export const CardItem: React.FC<CardItemProps> = ({
                       setDoneMutation.mutate(!card.isDone);
                     }}
                     disabled={setDoneMutation.isPending}
-                    className={`${card.isDone ? "bg-emerald-600 text-white hover:bg-emerald-700" : ""} ${!canMarkCardDone ? "opacity-50" : ""}`}
+                    className={`hidden sm:inline-flex ${card.isDone ? "bg-emerald-600 text-white hover:bg-emerald-700" : ""} ${!canMarkCardDone ? "opacity-50" : ""}`}
                     title="Hoàn thành"
                   >
                     Done
                   </Button>
-                  <Button variant="outline" onClick={() => setIsModalOpen(false)}>
+                  <Button variant="outline" onClick={() => setIsModalOpen(false)} className="flex-1 sm:flex-none">
                     Huỷ
                   </Button>
-                  <Button onClick={handleSave} disabled={updateCardMutation.isPending} className={isReadOnlyBoard ? "opacity-50" : undefined}>
+                  <Button onClick={handleSave} disabled={updateCardMutation.isPending} className={`flex-1 sm:flex-none ${isReadOnlyBoard ? "opacity-50" : ""}`}>
                     Lưu thay đổi
                   </Button>
                 </div>

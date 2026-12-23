@@ -36,7 +36,9 @@ export const AppLayout: React.FC = () => {
       <main className="flex-1 overflow-auto">
         <Outlet />
       </main>
-      <FeedbackWidget />
+      <div className={isBoardPage ? "hidden sm:block" : undefined}>
+        <FeedbackWidget />
+      </div>
     </div>
   );
 };

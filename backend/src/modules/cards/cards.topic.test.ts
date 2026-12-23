@@ -116,4 +116,23 @@ describe("Cards Service - topic assignment", () => {
       expect.objectContaining({ isDone: false, doneAt: null }),
     );
   });
+
+  it("allows changing doneAt on a completed card", async () => {
+    const doneAt = "2026-12-20T14:30:00.000Z";
+    vi.mocked(cardsRepo.findById).mockResolvedValue({ ...baseCard, isDone: true } as any);
+
+    await cardsService.update("u1", "c1", { doneAt });
+
+    expect(cardsRepo.update).toHaveBeenCalledWith(
+      "c1",
+      expect.objectContaining({ doneAt: new Date(doneAt) }),
+    );
+  });
+
+  it("rejects changing doneAt on an incomplete card", async () => {
+    await expect(
+      cardsService.update("u1", "c1", { doneAt: "2026-12-20T14:30:00.000Z" }),
+    ).rejects.toThrow("Only completed cards can have their completion time changed");
+    expect(cardsRepo.update).not.toHaveBeenCalled();
+  });
 });

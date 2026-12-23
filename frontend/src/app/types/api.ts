@@ -295,6 +295,7 @@ export interface UpdateCardRequest {
   dueDate?: string;
   dueAt?: string | null;
   isDone?: boolean;
+  doneAt?: string;
   isCanceled?: boolean;
   topicId?: string | null;
   sprintId?: string | null;

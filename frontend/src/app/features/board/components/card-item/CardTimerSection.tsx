@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Play, Square, Clock, RotateCcw } from "lucide-react";
+import { Play, Square, Clock, RotateCcw, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { cardsApi } from "../../../../api/cards.api";
 import type { Card } from "../../../../types/api";
@@ -16,14 +16,27 @@ interface CardTimerSectionProps {
   card: Card;
   boardId: string;
   canWrite: boolean;
+  canEditDoneAt: boolean;
 }
 
-export const CardTimerSection: React.FC<CardTimerSectionProps> = ({ card, boardId, canWrite }) => {
+const toDateTimeLocal = (date: string) => {
+  const parsed = new Date(date);
+  return new Date(parsed.getTime() - parsed.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+};
+
+export const CardTimerSection: React.FC<CardTimerSectionProps> = ({
+  card,
+  boardId,
+  canWrite,
+  canEditDoneAt,
+}) => {
   const queryClient = useQueryClient();
   const [liveElapsed, setLiveElapsed] = useState(0);
   const [editHours, setEditHours] = useState("0");
   const [editMinutes, setEditMinutes] = useState("0");
   const [isEditOpen, setIsEditOpen] = useState(false);
+  const [editDoneAt, setEditDoneAt] = useState("");
+  const [isDoneAtEditOpen, setIsDoneAtEditOpen] = useState(false);
 
   const isTimerRunning = !!card.timerStartedAt;
 
@@ -102,6 +115,20 @@ export const CardTimerSection: React.FC<CardTimerSectionProps> = ({ card, boardI
       updateCardCache(updatedCard);
       setIsEditOpen(false);
       toast.success("Đã cập nhật thời gian thực!");
+    },
+  });
+
+  const setDoneAtMutation = useMutation({
+    mutationFn: (doneAt: string) => cardsApi.update(card.id, { doneAt }),
+    onSuccess: (updatedCard) => {
+      updateCardCache(updatedCard);
+      queryClient.invalidateQueries({ queryKey: ["card", card.id] });
+      setIsDoneAtEditOpen(false);
+      toast.success("Đã cập nhật thời gian Done!");
+    },
+    onError: () => {
+      queryClient.invalidateQueries({ queryKey: ["board", boardId, "detail"] });
+      toast.error("Không thể cập nhật thời gian Done");
     },
   });
 
@@ -185,8 +212,47 @@ export const CardTimerSection: React.FC<CardTimerSectionProps> = ({ card, boardI
             </span>
           </div>
           {card.isDone && card.doneAt ? (
-            <div className="text-[11px] text-emerald-700 mt-0.5">
-              Đã bấm Done lúc: {new Date(card.doneAt).toLocaleString("vi-VN")}
+            <div className="flex items-center gap-1 text-[11px] text-emerald-700 mt-0.5">
+              <span>Đã bấm Done lúc: {new Date(card.doneAt).toLocaleString("vi-VN")}</span>
+              {canEditDoneAt && (
+                <Popover
+                  open={isDoneAtEditOpen}
+                  onOpenChange={(open) => {
+                    if (open && card.doneAt) setEditDoneAt(toDateTimeLocal(card.doneAt));
+                    setIsDoneAtEditOpen(open);
+                  }}
+                >
+                  <PopoverTrigger asChild>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      className="h-6 w-6 text-emerald-700"
+                      aria-label="Sửa thời gian Done"
+                    >
+                      <Pencil className="h-3 w-3" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" className="w-64 space-y-3 p-3">
+                    <div className="text-xs font-semibold">Thay đổi thời gian Done</div>
+                    <Input
+                      type="datetime-local"
+                      value={editDoneAt}
+                      onChange={(event) => setEditDoneAt(event.target.value)}
+                      className="h-8 text-xs"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="h-8 w-full"
+                      disabled={!editDoneAt || setDoneAtMutation.isPending}
+                      onClick={() => setDoneAtMutation.mutate(new Date(editDoneAt).toISOString())}
+                    >
+                      {setDoneAtMutation.isPending ? "Đang lưu..." : "Lưu thời gian"}
+                    </Button>
+                  </PopoverContent>
+                </Popover>
+              )}
             </div>
           ) : null}
         </div>

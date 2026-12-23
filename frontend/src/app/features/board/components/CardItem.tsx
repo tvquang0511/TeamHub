@@ -834,6 +834,7 @@ export const CardItem: React.FC<CardItemProps> = ({
               card={card}
               boardId={boardId}
               canWrite={canWriteBoard}
+              canEditDoneAt={canMarkCardDone}
             />
 
             <CardChecklistsSection

@@ -40,6 +40,7 @@ export const updateCardInputSchema = z.object({
   description: z.string().max(5000).nullable().optional(),
   dueAt: z.string().datetime().nullable().optional(),
   isDone: z.boolean().optional(),
+  doneAt: z.string().datetime().optional(),
   isCanceled: z.boolean().optional(),
   position: z.number().nullable().optional(),
   archived: z.boolean().optional(),
@@ -172,11 +173,15 @@ export class CardsService {
     const policy = await getWorkspacePermissions(existingWorkspaceId);
     if (
       (input.isDone !== undefined && input.isDone !== existing.isDone) ||
-      (input.isCanceled !== undefined && input.isCanceled !== existing.isCanceled)
+      (input.isCanceled !== undefined && input.isCanceled !== existing.isCanceled) ||
+      input.doneAt !== undefined
     ) {
       if (!hasBoardPermission(policy, boardMember.role, "board.markCardDone")) {
         throw new ApiError(403, "BOARD_FORBIDDEN", "Insufficient permission to change card completion status");
       }
+    }
+    if (input.doneAt !== undefined && (!existing.isDone || input.isDone === false || input.isCanceled === true)) {
+      throw new ApiError(400, "CARD_NOT_DONE", "Only completed cards can have their completion time changed");
     }
     const hasOtherUpdates =
       input.title !== undefined ||
@@ -241,13 +246,15 @@ export class CardsService {
 
     let isDone = input.isDone === undefined ? undefined : input.isDone;
     let doneAt =
-      input.isDone === undefined
-        ? undefined
-        : input.isDone
-          ? existing.isDone && existing.doneAt
-            ? undefined
-            : new Date()
-          : null;
+      input.doneAt !== undefined
+        ? new Date(input.doneAt)
+        : input.isDone === undefined
+          ? undefined
+          : input.isDone
+            ? existing.isDone && existing.doneAt
+              ? undefined
+              : new Date()
+            : null;
 
     let isCanceled = input.isCanceled === undefined ? undefined : input.isCanceled;
     let canceledAt =

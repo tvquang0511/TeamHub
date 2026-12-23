@@ -96,6 +96,7 @@ export const cardsApi = {
       description: data.description,
       dueAt: data.dueAt === undefined ? data.dueDate : data.dueAt,
       isDone: data.isDone,
+      doneAt: data.doneAt,
       isCanceled: data.isCanceled,
       topicId: data.topicId,
       sprintId: data.sprintId,

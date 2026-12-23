@@ -212,109 +212,107 @@ export const CardTimerSection: React.FC<CardTimerSectionProps> = ({
             </span>
           </div>
           {card.isDone && card.doneAt ? (
-            <div className="flex items-center gap-1 text-[11px] text-emerald-700 mt-0.5">
-              <span>Đã bấm Done lúc: {new Date(card.doneAt).toLocaleString("vi-VN")}</span>
-              {canEditDoneAt && (
-                <Popover
-                  open={isDoneAtEditOpen}
-                  onOpenChange={(open) => {
-                    if (open && card.doneAt) setEditDoneAt(toDateTimeLocal(card.doneAt));
-                    setIsDoneAtEditOpen(open);
-                  }}
-                >
-                  <PopoverTrigger asChild>
-                    <Button
-                      type="button"
-                      size="icon"
-                      variant="ghost"
-                      className="h-6 w-6 text-emerald-700"
-                      aria-label="Sửa thời gian Done"
-                    >
-                      <Pencil className="h-3 w-3" />
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent align="start" className="w-64 space-y-3 p-3">
-                    <div className="text-xs font-semibold">Thay đổi thời gian Done</div>
-                    <Input
-                      type="datetime-local"
-                      value={editDoneAt}
-                      onChange={(event) => setEditDoneAt(event.target.value)}
-                      className="h-8 text-xs"
-                    />
-                    <Button
-                      type="button"
-                      size="sm"
-                      className="h-8 w-full"
-                      disabled={!editDoneAt || setDoneAtMutation.isPending}
-                      onClick={() => setDoneAtMutation.mutate(new Date(editDoneAt).toISOString())}
-                    >
-                      {setDoneAtMutation.isPending ? "Đang lưu..." : "Lưu thời gian"}
-                    </Button>
-                  </PopoverContent>
-                </Popover>
-              )}
+            <div className="text-[11px] text-emerald-700 mt-0.5">
+              Đã bấm Done lúc: {new Date(card.doneAt).toLocaleString("vi-VN")}
             </div>
           ) : null}
         </div>
 
-        {canWrite && (
+        {(canWrite || (canEditDoneAt && card.isDone && card.doneAt)) && (
           <div className="flex items-center gap-1.5">
-            <Popover open={isEditOpen} onOpenChange={openEditPopover}>
-              <PopoverTrigger asChild>
-                <Button type="button" size="sm" variant="outline" className="h-8 text-xs">
-                  Sửa trực tiếp
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent align="end" className="w-64 p-3 space-y-3">
-                <div className="text-xs font-semibold">Đặt lại tổng thời gian thực</div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="text-[11px] text-muted-foreground">Giờ</label>
-                    <Input
-                      type="number"
-                      min="0"
-                      step="0.5"
-                      value={editHours}
-                      onChange={(e) => setEditHours(e.target.value)}
-                      className="h-8 text-xs mt-1"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[11px] text-muted-foreground">Phút</label>
-                    <Input
-                      type="number"
-                      min="0"
-                      step="5"
-                      value={editMinutes}
-                      onChange={(e) => setEditMinutes(e.target.value)}
-                      className="h-8 text-xs mt-1"
-                    />
-                  </div>
-                </div>
-                <div className="flex items-center justify-between gap-2">
+            {canEditDoneAt && card.isDone && card.doneAt && (
+              <Popover
+                open={isDoneAtEditOpen}
+                onOpenChange={(open) => {
+                  if (open && card.doneAt) setEditDoneAt(toDateTimeLocal(card.doneAt));
+                  setIsDoneAtEditOpen(open);
+                }}
+              >
+                <PopoverTrigger asChild>
+                  <Button type="button" size="sm" variant="outline" className="h-8 text-xs">
+                    <Pencil className="mr-1 h-3 w-3" />
+                    Sửa giờ Done
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent align="end" className="w-64 space-y-3 p-3">
+                  <div className="text-xs font-semibold">Thay đổi thời gian Done</div>
+                  <Input
+                    type="datetime-local"
+                    value={editDoneAt}
+                    onChange={(event) => setEditDoneAt(event.target.value)}
+                    className="h-8 text-xs"
+                  />
                   <Button
                     type="button"
                     size="sm"
-                    variant="ghost"
-                    className="h-7 text-xs text-muted-foreground"
-                    disabled={setLoggedTimeMutation.isPending}
-                    onClick={() => setLoggedTimeMutation.mutate(0)}
+                    className="h-8 w-full"
+                    disabled={!editDoneAt || setDoneAtMutation.isPending}
+                    onClick={() => setDoneAtMutation.mutate(new Date(editDoneAt).toISOString())}
                   >
-                    <RotateCcw className="h-3 w-3 mr-1" />
-                    Về 0
+                    {setDoneAtMutation.isPending ? "Đang lưu..." : "Lưu thời gian"}
                   </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    className="h-7 text-xs"
-                    disabled={setLoggedTimeMutation.isPending}
-                    onClick={handleSaveDirectTime}
-                  >
-                    Lưu thời gian
+                </PopoverContent>
+              </Popover>
+            )}
+
+            {canWrite && (
+              <Popover open={isEditOpen} onOpenChange={openEditPopover}>
+                <PopoverTrigger asChild>
+                  <Button type="button" size="sm" variant="outline" className="h-8 text-xs">
+                    Sửa trực tiếp
                   </Button>
-                </div>
-              </PopoverContent>
-            </Popover>
+                </PopoverTrigger>
+                <PopoverContent align="end" className="w-64 p-3 space-y-3">
+                  <div className="text-xs font-semibold">Đặt lại tổng thời gian thực</div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-[11px] text-muted-foreground">Giờ</label>
+                      <Input
+                        type="number"
+                        min="0"
+                        step="0.5"
+                        value={editHours}
+                        onChange={(e) => setEditHours(e.target.value)}
+                        className="h-8 text-xs mt-1"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] text-muted-foreground">Phút</label>
+                      <Input
+                        type="number"
+                        min="0"
+                        step="5"
+                        value={editMinutes}
+                        onChange={(e) => setEditMinutes(e.target.value)}
+                        className="h-8 text-xs mt-1"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 text-xs text-muted-foreground"
+                      disabled={setLoggedTimeMutation.isPending}
+                      onClick={() => setLoggedTimeMutation.mutate(0)}
+                    >
+                      <RotateCcw className="h-3 w-3 mr-1" />
+                      Về 0
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="h-7 text-xs"
+                      disabled={setLoggedTimeMutation.isPending}
+                      onClick={handleSaveDirectTime}
+                    >
+                      Lưu thời gian
+                    </Button>
+                  </div>
+                </PopoverContent>
+              </Popover>
+            )}
           </div>
         )}
       </div>

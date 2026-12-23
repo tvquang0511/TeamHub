@@ -8,15 +8,8 @@ import { boardBackgroundToCss } from "../../../api/boards.api";
 import { listsApi } from "../../../api/lists.api";
 import { BoardHeader, type ViewMode } from "../components/BoardHeader";
 import { BoardSprintDialog } from "../components/BoardSprintDialog";
-import { BoardFilterBar, type BoardFilterState } from "../components/BoardFilterBar";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "../../../components/ui/select";
-import { format } from "date-fns";
+import type { BoardFilterState } from "../components/BoardFilterBar";
+import { BoardFilterDialog } from "../components/BoardFilterDialog";
 import { BoardTimelineView } from "../components/BoardTimelineView";
 import { BoardTableView } from "../components/BoardTableView";
 import { ListColumn } from "../components/ListColumn";
@@ -45,6 +38,7 @@ export const BoardPage: React.FC = () => {
     open: false,
     mode: "create",
   });
+  const [filterDialogOpen, setFilterDialogOpen] = useState(false);
 
   const [filters, setFilters] = useState<BoardFilterState>({
     search: "",
@@ -336,10 +330,33 @@ export const BoardPage: React.FC = () => {
 
   const activeBoard = filteredBoardDetail || boardDetail;
 
+  const activeFilterCount =
+    (filters.search ? 1 : 0) +
+    (filters.onlyMyCards ? 1 : 0) +
+    (filters.assigneeIds.length > 0 ? 1 : 0) +
+    (filters.labelIds.length > 0 ? 1 : 0) +
+    (filters.dueDate !== "all" ? 1 : 0);
+
+  const clearAllFilters = () => {
+    setFilters({
+      search: "",
+      onlyMyCards: false,
+      assigneeIds: [],
+      labelIds: [],
+      dueDate: "all",
+    });
+  };
+
+  const sprintButtonLabel = viewingSprint && viewingSprintProgress
+    ? `${viewingSprint.name} · ${viewingSprintProgress.done}/${viewingSprintProgress.total}`
+    : viewingSprint
+      ? viewingSprint.name
+      : null;
+
   return (
     <DndProvider backend={HTML5Backend}>
       <div
-        className="flex h-[calc(100dvh-3.5rem)] flex-col"
+        className="flex h-dvh flex-col"
         style={{
           background:
             boardBackgroundToCss(boardDetail) ??
@@ -356,85 +373,10 @@ export const BoardPage: React.FC = () => {
               mode: activeSprint ? "complete" : "create",
             })
           }
-        />
-
-        <BoardFilterBar
-          board={boardDetail}
-          filters={filters}
-          onFilterChange={setFilters}
-          rightSlot={
-            boardSprints.length > 0 ? (
-              <>
-                <Select
-                  value={effectiveSprintFilter}
-                  onValueChange={(val) => setSelectedSprintFilter(val)}
-                >
-                  <SelectTrigger className="h-8 min-w-[180px] flex-1 sm:flex-none sm:w-56 bg-background text-xs font-medium">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {boardSprints.map((s) => (
-                      <SelectItem key={s.id} value={s.id}>
-                        {s.name} ({format(new Date(s.startDate), "dd/MM")} –{" "}
-                        {format(new Date(s.endDate), "dd/MM")})
-                        {s.status === "ACTIVE" ? " · Đang chạy" : " · Đã xong"}
-                      </SelectItem>
-                    ))}
-                    <SelectItem value="__backlog__">Chưa gán Sprint (Backlog)</SelectItem>
-                    <SelectItem value="__all__">Tất cả task</SelectItem>
-                  </SelectContent>
-                </Select>
-
-                {viewingSprint && viewingSprintProgress ? (
-                  <span className="rounded-md border bg-muted/60 px-2 py-1 text-[11px] font-medium text-foreground">
-                    {viewingSprintProgress.done}/{viewingSprintProgress.total} Done
-                  </span>
-                ) : null}
-
-                {viewingSprint && viewingSprint.status === "COMPLETED" ? (
-                  <span className="rounded-md bg-amber-500/15 px-2 py-1 text-[11px] font-medium text-amber-700 border border-amber-500/30">
-                    Sprint cũ
-                  </span>
-                ) : null}
-
-                {activeSprint && effectiveSprintFilter !== activeSprint.id ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="h-8 text-xs"
-                    onClick={() => setSelectedSprintFilter(activeSprint.id)}
-                  >
-                    Sprint hiện tại
-                  </Button>
-                ) : null}
-
-                {canManageSprints ? (
-                  activeSprint ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="secondary"
-                      className="h-8 text-xs"
-                      onClick={() => setSprintDialogState({ open: true, mode: "complete" })}
-                    >
-                      Kết thúc & tạo mới
-                    </Button>
-                  ) : (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="secondary"
-                      className="h-8 text-xs"
-                      onClick={() => setSprintDialogState({ open: true, mode: "create" })}
-                    >
-                      Tạo Sprint mới
-                    </Button>
-                  )
-                ) : null}
-              </>
-            ) : null
-          }
+          sprintButtonLabel={sprintButtonLabel}
+          activeFilterCount={activeFilterCount}
+          onOpenFilterDialog={() => setFilterDialogOpen(true)}
+          onClearFilters={clearAllFilters}
         />
 
         {viewMode === "kanban" ? (
@@ -496,7 +438,17 @@ export const BoardPage: React.FC = () => {
           board={boardDetail}
           mode={sprintDialogState.mode}
           activeSprint={activeSprint}
+          effectiveSprintFilter={effectiveSprintFilter}
+          onSprintFilterChange={(id) => setSelectedSprintFilter(id)}
+          canManageSprints={canManageSprints}
           onSprintSelected={(id) => setSelectedSprintFilter(id)}
+        />
+        <BoardFilterDialog
+          open={filterDialogOpen}
+          onOpenChange={setFilterDialogOpen}
+          board={boardDetail}
+          filters={filters}
+          onFilterChange={setFilters}
         />
       </div>
     </DndProvider>

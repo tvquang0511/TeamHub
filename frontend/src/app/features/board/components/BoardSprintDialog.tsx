@@ -33,18 +33,43 @@ export function BoardSprintDialog(props: {
   board: BoardDetail;
   mode: "create" | "complete";
   activeSprint?: Sprint | null;
+  effectiveSprintFilter?: string;
+  onSprintFilterChange?: (sprintId: string) => void;
+  canManageSprints?: boolean;
   onSprintSelected?: (sprintId: string) => void;
 }) {
-  const { open, onOpenChange, board, mode, activeSprint, onSprintSelected } = props;
+  const {
+    open,
+    onOpenChange,
+    board,
+    mode,
+    activeSprint,
+    effectiveSprintFilter = "__all__",
+    onSprintFilterChange,
+    canManageSprints = true,
+    onSprintSelected,
+  } = props;
   const queryClient = useQueryClient();
 
-  const existingSprints = board.sprints ?? [];
+  const existingSprints = useMemo(() => board.sprints ?? [], [board.sprints]);
   const nextNumber = existingSprints.length + 1;
 
   const allCards = useMemo(
     () => board.lists.flatMap((l) => l.cards),
     [board.lists],
   );
+
+  const viewingSprint = useMemo(
+    () => existingSprints.find((s) => s.id === effectiveSprintFilter) ?? null,
+    [existingSprints, effectiveSprintFilter],
+  );
+
+  const viewingSprintProgress = useMemo(() => {
+    if (!viewingSprint) return null;
+    const cards = allCards.filter((c) => c.sprintId === viewingSprint.id);
+    const done = cards.filter((c) => c.isDone).length;
+    return { done, total: cards.length };
+  }, [allCards, viewingSprint]);
 
   const unassignedUndoneCount = useMemo(
     () => allCards.filter((c) => !c.isDone && !c.isCanceled && !c.sprintId).length,
@@ -151,21 +176,91 @@ export function BoardSprintDialog(props: {
         onOpenChange(next);
       }}
     >
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md max-h-[85dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
-            {mode === "complete" && activeSprint
-              ? `Kết thúc ${activeSprint.name}`
-              : "Tạo Sprint mới"}
+            {!canManageSprints
+              ? "Chọn Sprint hiển thị"
+              : mode === "complete" && activeSprint
+                ? `Sprint & Kết thúc ${activeSprint.name}`
+                : "Sprint"}
           </DialogTitle>
           <DialogDescription>
-            {mode === "complete"
-              ? "Các task đã Done sẽ được lưu lại trong Sprint cũ để bạn xem lại sau."
-              : "Tùy chọn: bạn có thể dùng Sprint để tách task theo từng tuần, không bắt buộc."}
+            {!canManageSprints
+              ? "Chọn Sprint muốn xem trên bảng."
+              : mode === "complete"
+                ? "Chuyển đổi Sprint hiển thị hoặc kết thúc Sprint hiện tại (task đã Done được lưu lại)."
+                : "Chuyển đổi Sprint hiển thị hoặc tạo Sprint mới theo tuần (không bắt buộc)."}
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
+          {existingSprints.length > 0 && onSprintFilterChange ? (
+            <div className="space-y-2 rounded-lg border bg-slate-50/70 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Sprint đang hiển thị
+                </Label>
+                {viewingSprint && viewingSprintProgress ? (
+                  <span className="rounded-md border bg-white px-2 py-0.5 text-[11px] font-medium text-foreground">
+                    {viewingSprintProgress.done}/{viewingSprintProgress.total} Done
+                  </span>
+                ) : null}
+              </div>
+
+              <Select
+                value={effectiveSprintFilter}
+                onValueChange={(val) => onSprintFilterChange(val)}
+              >
+                <SelectTrigger className="h-9 bg-background text-xs font-medium">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {existingSprints.map((s) => (
+                    <SelectItem key={s.id} value={s.id}>
+                      {s.name} ({format(new Date(s.startDate), "dd/MM")} –{" "}
+                      {format(new Date(s.endDate), "dd/MM")})
+                      {s.status === "ACTIVE" ? " · Đang chạy" : " · Đã xong"}
+                    </SelectItem>
+                  ))}
+                  <SelectItem value="__backlog__">Chưa gán Sprint (Backlog)</SelectItem>
+                  <SelectItem value="__all__">Tất cả task</SelectItem>
+                </SelectContent>
+              </Select>
+
+              {viewingSprint && viewingSprint.status === "COMPLETED" ? (
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <span className="rounded-md bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-700 border border-amber-500/30">
+                    Đang xem Sprint cũ
+                  </span>
+                  {activeSprint && effectiveSprintFilter !== activeSprint.id ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-xs"
+                      onClick={() => onSprintFilterChange(activeSprint.id)}
+                    >
+                      Về Sprint hiện tại
+                    </Button>
+                  ) : null}
+                </div>
+              ) : activeSprint && effectiveSprintFilter !== activeSprint.id ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 text-xs w-full"
+                  onClick={() => onSprintFilterChange(activeSprint.id)}
+                >
+                  Về Sprint hiện tại
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+
+          {canManageSprints ? (
+            <>
           {mode === "complete" && activeSprint ? (
             <div className="rounded-lg border bg-slate-50 p-3 text-sm space-y-1">
               <div className="flex justify-between">
@@ -264,28 +359,32 @@ export function BoardSprintDialog(props: {
               ) : null}
             </div>
           ) : null}
+            </>
+          ) : null}
         </div>
 
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-            Huỷ
+            {canManageSprints ? "Huỷ" : "Đóng"}
           </Button>
-          <Button
-            type="button"
-            disabled={!canSubmit || isPending}
-            onClick={() => {
-              if (mode === "complete") completeMutation.mutate();
-              else createMutation.mutate();
-            }}
-          >
-            {isPending
-              ? "Đang xử lý..."
-              : mode === "complete"
-                ? createNextSprint
-                  ? "Kết thúc & tạo Sprint mới"
-                  : "Kết thúc Sprint"
-                : "Tạo Sprint"}
-          </Button>
+          {canManageSprints ? (
+            <Button
+              type="button"
+              disabled={!canSubmit || isPending}
+              onClick={() => {
+                if (mode === "complete") completeMutation.mutate();
+                else createMutation.mutate();
+              }}
+            >
+              {isPending
+                ? "Đang xử lý..."
+                : mode === "complete"
+                  ? createNextSprint
+                    ? "Kết thúc & tạo Sprint mới"
+                    : "Kết thúc Sprint"
+                  : "Tạo Sprint"}
+            </Button>
+          ) : null}
         </DialogFooter>
       </DialogContent>
     </Dialog>

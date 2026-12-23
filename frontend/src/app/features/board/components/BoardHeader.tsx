@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "../../../components/ui/button";
-import { ArrowLeft, Users, Lock, Unlock, Palette, Tag, BarChart3, LayoutGrid, Calendar as CalendarIcon, Table as TableIcon, History, Download, MoreVertical, FolderKanban, Zap } from "lucide-react";
+import { ArrowLeft, Users, Lock, Unlock, Palette, Tag, BarChart3, LayoutGrid, Calendar as CalendarIcon, Table as TableIcon, History, Download, MoreVertical, FolderKanban, Zap, ChevronDown, SlidersHorizontal, X, Check } from "lucide-react";
 import { BoardMembersDialog } from "./BoardMembersDialog";
 import { BoardBackgroundDialog } from "./BoardBackgroundDialog";
 import { BoardActivityDialog } from "./BoardActivityDialog";
@@ -27,6 +27,10 @@ interface BoardHeaderProps {
   viewMode?: ViewMode;
   onViewModeChange?: (mode: ViewMode) => void;
   onOpenSprintDialog?: () => void;
+  sprintButtonLabel?: string | null;
+  activeFilterCount?: number;
+  onOpenFilterDialog?: () => void;
+  onClearFilters?: () => void;
 }
 
 export const BoardHeader: React.FC<BoardHeaderProps> = ({
@@ -34,6 +38,10 @@ export const BoardHeader: React.FC<BoardHeaderProps> = ({
   viewMode = "kanban",
   onViewModeChange,
   onOpenSprintDialog,
+  sprintButtonLabel,
+  activeFilterCount = 0,
+  onOpenFilterDialog,
+  onClearFilters,
 }) => {
   const navigate = useNavigate();
   const [isMembersOpen, setIsMembersOpen] = useState(false);
@@ -155,28 +163,35 @@ export const BoardHeader: React.FC<BoardHeaderProps> = ({
     }
   };
 
+  const viewModeMeta: Record<ViewMode, { label: string; icon: React.ReactNode }> = {
+    kanban: { label: "Kanban", icon: <LayoutGrid className="h-4 w-4" /> },
+    timeline: { label: "Timeline", icon: <CalendarIcon className="h-4 w-4" /> },
+    table: { label: "Bảng", icon: <TableIcon className="h-4 w-4" /> },
+  };
+
   return (
-    <div className="border-b border-white/20 bg-black/10 backdrop-blur-xs">
-      <div className="flex items-center justify-between px-3 sm:px-6 py-2.5 sm:py-3 gap-2">
-        <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+    <div className="border-b border-white/20 bg-black/15 backdrop-blur-xs">
+      <div className="flex items-center justify-between px-2.5 sm:px-4 py-2 gap-1.5 sm:gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
           <Button
             variant="ghost"
-            size="sm"
+            size="icon"
             onClick={() => navigate(`/workspaces/${board.workspaceId}`)}
-            className="text-white hover:bg-white/20 shrink-0 px-2 sm:px-3"
+            className="h-8 w-8 text-white hover:bg-white/20 shrink-0"
+            title="Quay lại Workspace"
+            aria-label="Quay lại Workspace"
           >
-            <ArrowLeft className="sm:mr-1.5 h-4 w-4" />
-            <span className="hidden sm:inline">Quay lại</span>
+            <ArrowLeft className="h-4 w-4" />
           </Button>
-          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
-            <h1 className="text-base sm:text-xl font-bold text-white truncate max-w-[180px] sm:max-w-[260px] md:max-w-[360px] lg:max-w-[480px]" title={board.name}>
+          <div className="flex items-center gap-1 min-w-0 flex-1">
+            <h1 className="text-sm sm:text-lg font-bold text-white truncate" title={board.name}>
               {board.name}
             </h1>
             <Button
               variant="ghost"
-              size="sm"
+              size="icon"
               className={
-                "h-8 px-2 text-white hover:bg-white/20 shrink-0 " +
+                "h-7 w-7 text-white hover:bg-white/20 shrink-0 " +
                 (!canToggleVisibility ? "opacity-50" : "")
               }
               onClick={() => {
@@ -196,149 +211,183 @@ export const BoardHeader: React.FC<BoardHeaderProps> = ({
               }
             >
               {visibility === "WORKSPACE" ? (
-                <Unlock className="h-4 w-4" />
+                <Unlock className="h-3.5 w-3.5" />
               ) : (
-                <Lock className="h-4 w-4" />
+                <Lock className="h-3.5 w-3.5" />
               )}
             </Button>
-
-            {/* View Mode Switcher Segmented Control (Desktop/Tablet) */}
-            {onViewModeChange && (
-              <div className="hidden md:flex items-center gap-1 bg-black/25 p-1 rounded-full border border-white/20 ml-2 shadow-xs">
-                <button
-                  type="button"
-                  onClick={() => onViewModeChange("kanban")}
-                  className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition-all ${viewMode === "kanban"
-                    ? "bg-white text-slate-900 font-bold shadow-xs"
-                    : "text-white/80 hover:text-white hover:bg-white/10"
-                    }`}
-                >
-                  <LayoutGrid className="h-3.5 w-3.5" />
-                  <span>Kanban</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onViewModeChange("timeline")}
-                  className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition-all ${viewMode === "timeline"
-                    ? "bg-white text-slate-900 font-bold shadow-xs"
-                    : "text-white/80 hover:text-white hover:bg-white/10"
-                    }`}
-                >
-                  <CalendarIcon className="h-3.5 w-3.5" />
-                  <span>Timeline</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onViewModeChange("table")}
-                  className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition-all ${viewMode === "table"
-                    ? "bg-white text-slate-900 font-bold shadow-xs"
-                    : "text-white/80 hover:text-white hover:bg-white/10"
-                    }`}
-                >
-                  <TableIcon className="h-3.5 w-3.5" />
-                  <span>Bảng</span>
-                </button>
-              </div>
-            )}
           </div>
         </div>
 
-        {/* Mobile Actions Dropdown (< lg) */}
-        <div className="flex lg:hidden items-center gap-1.5 shrink-0">
-          <Button
-            variant="secondary"
-            size="sm"
-            className="h-8 px-2.5 text-xs"
-            onClick={() => setIsMembersOpen(true)}
-            title="Thành viên"
-          >
-            <Users className="h-4 w-4 sm:mr-1.5" />
-            <span className="hidden sm:inline">Thành viên</span>
-          </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="secondary" size="sm" className="h-8 w-8 p-0" aria-label="Menu bảng">
-                <MoreVertical className="h-4 w-4" />
+        {/* Single Taskbar Controls */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {/* 1-Button View Mode Dropdown */}
+          {onViewModeChange ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="h-8 px-2 sm:px-2.5 text-xs gap-1.5"
+                  title={`Chế độ xem: ${viewModeMeta[viewMode].label}`}
+                >
+                  {viewModeMeta[viewMode].icon}
+                  <span className="hidden sm:inline">{viewModeMeta[viewMode].label}</span>
+                  <ChevronDown className="h-3 w-3 opacity-70" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-40">
+                {(["kanban", "timeline", "table"] as ViewMode[]).map((mode) => (
+                  <DropdownMenuItem
+                    key={mode}
+                    onClick={() => onViewModeChange(mode)}
+                    className="flex items-center justify-between"
+                  >
+                    <span className="flex items-center gap-2">
+                      {viewModeMeta[mode].icon}
+                      {viewModeMeta[mode].label}
+                    </span>
+                    {viewMode === mode ? <Check className="h-3.5 w-3.5 text-primary" /> : null}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : null}
+
+          {/* Filter Dialog Trigger + Quick Clear */}
+          {onOpenFilterDialog ? (
+            <div className="flex items-center">
+              <Button
+                variant={activeFilterCount > 0 ? "default" : "secondary"}
+                size="sm"
+                onClick={onOpenFilterDialog}
+                className={`h-8 px-2 sm:px-2.5 text-xs ${
+                  activeFilterCount > 0 && onClearFilters ? "rounded-r-none" : ""
+                }`}
+                title="Lọc thẻ"
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5 sm:mr-1.5" />
+                <span className="hidden sm:inline">Lọc</span>
+                {activeFilterCount > 0 ? (
+                  <span className="ml-1 rounded-full bg-white/25 px-1.5 py-0 text-[10px] font-bold">
+                    {activeFilterCount}
+                  </span>
+                ) : null}
               </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48">
-              <DropdownMenuItem
-                onClick={() => {
-                  if (!canUpdateBoardSettings) {
-                    toast.error("Bạn không đủ quyền để đổi màu nền board");
-                    return;
-                  }
-                  setIsBackgroundOpen(true);
-                }}
-              >
-                <Palette className="mr-2 h-4 w-4" />
-                Màu nền
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={() => {
-                  if (!canManageLabelsTopics) {
-                    toast.error("Bạn không đủ quyền để quản lý labels");
-                    return;
-                  }
-                  setIsLabelsOpen(true);
-                }}
-              >
-                <Tag className="mr-2 h-4 w-4" />
-                Labels
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={() => {
-                  if (!canManageLabelsTopics) {
-                    toast.error("Bạn không đủ quyền để quản lý chủ đề");
-                    return;
-                  }
-                  setIsTopicsOpen(true);
-                }}
-              >
-                <FolderKanban className="mr-2 h-4 w-4" />
-                Chủ đề
-              </DropdownMenuItem>
-              {onOpenSprintDialog ? (
+              {activeFilterCount > 0 && onClearFilters ? (
+                <Button
+                  variant="default"
+                  size="icon"
+                  onClick={onClearFilters}
+                  className="h-8 w-7 rounded-l-none border-l border-white/20 px-0"
+                  title="Xóa bộ lọc"
+                  aria-label="Xóa bộ lọc"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+
+          {/* Sprint Dialog Trigger */}
+          {onOpenSprintDialog ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                const hasSprints = (board.sprints?.length ?? 0) > 0;
+                if (!canManageSprints && !hasSprints) {
+                  toast.error("Bạn không đủ quyền để quản lý Sprint");
+                  return;
+                }
+                onOpenSprintDialog();
+              }}
+              title="Quản lý / Chọn Sprint"
+              className={`h-8 px-2 sm:px-2.5 text-xs ${
+                !canManageSprints && (board.sprints?.length ?? 0) === 0 ? "opacity-50" : ""
+              }`}
+            >
+              <Zap className="h-3.5 w-3.5 sm:mr-1.5" />
+              <span className="hidden sm:inline">{sprintButtonLabel || "Sprint"}</span>
+            </Button>
+          ) : null}
+
+          {/* Mobile/Tablet Overflow Menu (< xl) */}
+          <div className="flex xl:hidden items-center">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="secondary" size="icon" className="h-8 w-8" aria-label="Menu bảng">
+                  <MoreVertical className="h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48">
+                <DropdownMenuItem onClick={() => setIsMembersOpen(true)}>
+                  <Users className="mr-2 h-4 w-4" />
+                  Thành viên
+                </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() => {
-                    if (!canManageSprints) {
-                      toast.error("Bạn không đủ quyền để quản lý Sprint");
+                    if (!canUpdateBoardSettings) {
+                      toast.error("Bạn không đủ quyền để đổi màu nền board");
                       return;
                     }
-                    onOpenSprintDialog();
+                    setIsBackgroundOpen(true);
                   }}
                 >
-                  <Zap className="mr-2 h-4 w-4" />
-                  Sprint
+                  <Palette className="mr-2 h-4 w-4" />
+                  Màu nền
                 </DropdownMenuItem>
-              ) : null}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onClick={() => {
-                  if (!canViewAnalytics) {
-                    toast.error("Bạn không có quyền xem thống kê board này");
-                    return;
-                  }
-                  navigate(`/boards/${board.id}/analytics`);
-                }}
-              >
-                <BarChart3 className="mr-2 h-4 w-4" />
-                Thống kê
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setIsActivityOpen(true)}>
-                <History className="mr-2 h-4 w-4" />
-                Nhật ký
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={handleExportBoard}>
-                <Download className="mr-2 h-4 w-4 text-emerald-600" />
-                Xuất JSON
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
+                <DropdownMenuItem
+                  onClick={() => {
+                    if (!canManageLabelsTopics) {
+                      toast.error("Bạn không đủ quyền để quản lý labels");
+                      return;
+                    }
+                    setIsLabelsOpen(true);
+                  }}
+                >
+                  <Tag className="mr-2 h-4 w-4" />
+                  Labels
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => {
+                    if (!canManageLabelsTopics) {
+                      toast.error("Bạn không đủ quyền để quản lý chủ đề");
+                      return;
+                    }
+                    setIsTopicsOpen(true);
+                  }}
+                >
+                  <FolderKanban className="mr-2 h-4 w-4" />
+                  Chủ đề
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onClick={() => {
+                    if (!canViewAnalytics) {
+                      toast.error("Bạn không có quyền xem thống kê board này");
+                      return;
+                    }
+                    navigate(`/boards/${board.id}/analytics`);
+                  }}
+                >
+                  <BarChart3 className="mr-2 h-4 w-4" />
+                  Thống kê
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setIsActivityOpen(true)}>
+                  <History className="mr-2 h-4 w-4" />
+                  Nhật ký
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={handleExportBoard}>
+                  <Download className="mr-2 h-4 w-4 text-emerald-600" />
+                  Xuất JSON
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
 
-        {/* Desktop Actions (>= lg) */}
-        <div className="hidden lg:flex items-center gap-2">
+          {/* Desktop Inline Actions (>= xl) */}
+          <div className="hidden xl:flex items-center gap-1.5">
           {/* Members avatars */}
           {ownerMember ? (
             <div className="flex -space-x-2">
@@ -404,116 +453,18 @@ export const BoardHeader: React.FC<BoardHeaderProps> = ({
             Chủ đề
           </Button>
 
-          {onOpenSprintDialog ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                if (!canManageSprints) {
-                  toast.error("Bạn không đủ quyền để quản lý Sprint");
-                  return;
-                }
-                onOpenSprintDialog();
-              }}
-              title="Quản lý / Bắt đầu Sprint (tùy chọn)"
-              className={!canManageSprints ? "opacity-50" : undefined}
-            >
-              <Zap className="mr-2 h-4 w-4" />
-              Sprint
-            </Button>
-          ) : null}
-
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => {
-              if (!canViewAnalytics) {
-                toast.error("Bạn không có quyền xem thống kê board này");
-                return;
-              }
-              navigate(`/boards/${board.id}/analytics`);
-            }}
-            title="Xem thống kê board"
-            className={!canViewAnalytics ? "opacity-50" : undefined}
-          >
-            <BarChart3 className="mr-2 h-4 w-4" />
-            Thống kê
-          </Button>
-
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={handleExportBoard}
-            title="Xuất file sao lưu dữ liệu Board (JSON)"
-          >
-            <Download className="mr-2 h-4 w-4 text-emerald-600" />
-            Xuất JSON
-          </Button>
-
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => setIsActivityOpen(true)}
-            title="Xem nhật ký hoạt động trên board"
-          >
-            <History className="mr-2 h-4 w-4 text-primary" />
-            Nhật ký
-          </Button>
-
           <Button
             variant="secondary"
             size="sm"
             onClick={() => setIsMembersOpen(true)}
+            className="h-8 px-2.5 text-xs"
           >
-            <Users className="mr-2 h-4 w-4" />
+            <Users className="mr-1.5 h-3.5 w-3.5" />
             Thành viên
           </Button>
-        </div>
-      </div>
-
-      {/* Mobile View Mode Switcher (< md) */}
-      {onViewModeChange && (
-        <div className="flex md:hidden items-center gap-1 px-3 pb-2.5">
-          <div className="grid grid-cols-3 w-full gap-1 bg-black/25 p-1 rounded-lg border border-white/20">
-            <button
-              type="button"
-              onClick={() => onViewModeChange("kanban")}
-              className={`flex items-center justify-center gap-1.5 py-1.5 rounded-md text-xs font-medium transition-all ${
-                viewMode === "kanban"
-                  ? "bg-white text-slate-900 font-bold shadow-xs"
-                  : "text-white/85 hover:bg-white/10"
-              }`}
-            >
-              <LayoutGrid className="h-3.5 w-3.5" />
-              <span>Kanban</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onViewModeChange("timeline")}
-              className={`flex items-center justify-center gap-1.5 py-1.5 rounded-md text-xs font-medium transition-all ${
-                viewMode === "timeline"
-                  ? "bg-white text-slate-900 font-bold shadow-xs"
-                  : "text-white/85 hover:bg-white/10"
-              }`}
-            >
-              <CalendarIcon className="h-3.5 w-3.5" />
-              <span>Timeline</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onViewModeChange("table")}
-              className={`flex items-center justify-center gap-1.5 py-1.5 rounded-md text-xs font-medium transition-all ${
-                viewMode === "table"
-                  ? "bg-white text-slate-900 font-bold shadow-xs"
-                  : "text-white/85 hover:bg-white/10"
-              }`}
-            >
-              <TableIcon className="h-3.5 w-3.5" />
-              <span>Bảng</span>
-            </button>
           </div>
         </div>
-      )}
+      </div>
 
       <BoardActivityDialog
         boardId={board.id}

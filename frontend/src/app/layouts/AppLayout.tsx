@@ -1,5 +1,5 @@
 import React, { useEffect } from "react";
-import { Outlet, useNavigate } from "react-router-dom";
+import { Outlet, useMatch, useNavigate } from "react-router-dom";
 import { useAuth } from "../providers/AuthProvider";
 import { TopBar } from "../components/layout/TopBar";
 import { FeedbackWidget } from "../components/feedback/FeedbackWidget";
@@ -7,6 +7,7 @@ import { FeedbackWidget } from "../components/feedback/FeedbackWidget";
 export const AppLayout: React.FC = () => {
   const { isAuthenticated, isLoading } = useAuth();
   const navigate = useNavigate();
+  const isBoardPage = Boolean(useMatch("/boards/:boardId"));
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {
@@ -30,8 +31,8 @@ export const AppLayout: React.FC = () => {
   }
 
   return (
-    <div className="flex h-screen flex-col">
-      <TopBar />
+    <div className="flex h-dvh flex-col">
+      {!isBoardPage ? <TopBar /> : null}
       <main className="flex-1 overflow-auto">
         <Outlet />
       </main>

@@ -5,6 +5,7 @@ const topicSelect = {
   boardId: true,
   name: true,
   color: true,
+  isArchived: true,
   createdAt: true,
 };
 
@@ -19,7 +20,7 @@ export const topicsRepo = {
   listByBoard: async (boardId: string) => {
     return (prisma as any).topics.findMany({
       where: { boardId },
-      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      orderBy: [{ isArchived: "asc" }, { createdAt: "asc" }, { id: "asc" }],
       select: topicSelect,
     });
   },
@@ -42,12 +43,13 @@ export const topicsRepo = {
     });
   },
 
-  update: async (topicId: string, data: { name?: string; color?: string | null }) => {
+  update: async (topicId: string, data: { name?: string; color?: string | null; isArchived?: boolean }) => {
     return (prisma as any).topics.update({
       where: { id: topicId },
       data: {
         name: data.name,
         color: data.color === undefined ? undefined : data.color,
+        isArchived: data.isArchived,
       },
       select: topicSelect,
     });

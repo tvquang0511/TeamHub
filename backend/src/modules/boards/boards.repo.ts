@@ -285,6 +285,7 @@ export class BoardsRepo {
             boardId: true,
             name: true,
             color: true,
+            isArchived: true,
             createdAt: true,
           },
         },
@@ -296,6 +297,7 @@ export class BoardsRepo {
                 boardId: true,
                 name: true,
                 color: true,
+                isArchived: true,
                 createdAt: true,
               },
             },
@@ -312,12 +314,13 @@ export class BoardsRepo {
     // Labels are board-scoped in schema.
     return prisma.labels.findMany({
       where: { boardId },
-      orderBy: [{ createdAt: "asc" }],
+      orderBy: [{ isArchived: "asc" }, { createdAt: "asc" }],
       select: {
         id: true,
         boardId: true,
         name: true,
         color: true,
+        isArchived: true,
         createdAt: true,
       },
     });
@@ -326,12 +329,13 @@ export class BoardsRepo {
   async listTopicsByBoard(boardId: string) {
     return (prisma as any).topics.findMany({
       where: { boardId },
-      orderBy: [{ createdAt: "asc" }],
+      orderBy: [{ isArchived: "asc" }, { createdAt: "asc" }],
       select: {
         id: true,
         boardId: true,
         name: true,
         color: true,
+        isArchived: true,
         createdAt: true,
       },
     });

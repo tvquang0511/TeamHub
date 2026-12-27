@@ -11,12 +11,13 @@ export const labelsRepo = {
   listByBoard: async (boardId: string) => {
     return prisma.labels.findMany({
       where: { boardId },
-      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      orderBy: [{ isArchived: "asc" }, { createdAt: "asc" }, { id: "asc" }],
       select: {
         id: true,
         boardId: true,
         name: true,
         color: true,
+        isArchived: true,
         createdAt: true,
       },
     });
@@ -34,6 +35,7 @@ export const labelsRepo = {
         boardId: true,
         name: true,
         color: true,
+        isArchived: true,
         createdAt: true,
       },
     });
@@ -47,23 +49,26 @@ export const labelsRepo = {
         boardId: true,
         name: true,
         color: true,
+        isArchived: true,
         createdAt: true,
       },
     });
   },
 
-  update: async (labelId: string, data: { name?: string; color?: string | null }) => {
+  update: async (labelId: string, data: { name?: string; color?: string | null; isArchived?: boolean }) => {
     return prisma.labels.update({
       where: { id: labelId },
       data: {
         name: data.name,
         color: data.color === undefined ? undefined : data.color,
+        isArchived: data.isArchived,
       },
       select: {
         id: true,
         boardId: true,
         name: true,
         color: true,
+        isArchived: true,
         createdAt: true,
       },
     });

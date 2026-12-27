@@ -14,6 +14,7 @@ export const createLabelInputSchema = z.object({
 export const updateLabelInputSchema = z.object({
   name: z.string().min(1).max(80).optional(),
   color: z.string().max(30).nullable().optional(),
+  isArchived: z.boolean().optional(),
 });
 
 export class LabelsService {
@@ -66,6 +67,7 @@ export class LabelsService {
     const label = await labelsRepo.update(labelId, {
       name: input.name,
       color: input.color === undefined ? undefined : input.color,
+      isArchived: input.isArchived,
     });
 
     await bumpBoardCacheVersion(existing.boardId);

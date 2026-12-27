@@ -14,6 +14,7 @@ export const createTopicInputSchema = z.object({
 export const updateTopicInputSchema = z.object({
   name: z.string().trim().min(1).max(80).optional(),
   color: z.string().max(30).nullable().optional(),
+  isArchived: z.boolean().optional(),
 });
 
 async function requireBoardAccess(boardId: string, userId: string, requireManager: boolean) {
@@ -56,6 +57,7 @@ export class TopicsService {
     const topic = await topicsRepo.update(topicId, {
       name: input.name,
       color: input.color === undefined ? undefined : input.color,
+      isArchived: input.isArchived,
     });
     await bumpBoardCacheVersion(existing.boardId);
     return { topic };

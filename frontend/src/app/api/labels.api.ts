@@ -9,6 +9,7 @@ const mapLabel = (l: any): Label => ({
   name: l.name,
   color: l.color ?? "#64748B",
   boardId: l.boardId,
+  isArchived: Boolean(l.isArchived),
   createdAt: l.createdAt ?? new Date().toISOString(),
 });
 
@@ -27,10 +28,11 @@ export const labelsApi = {
     return mapLabel(res.data.label);
   },
 
-  update: async (id: string, data: { name?: string; color?: string | null }): Promise<Label> => {
+  update: async (id: string, data: { name?: string; color?: string | null; isArchived?: boolean }): Promise<Label> => {
     const res = await httpClient.patch<LabelEnvelope>(`/labels/${id}`, {
       name: data.name,
       color: data.color === undefined ? undefined : data.color,
+      isArchived: data.isArchived,
     });
     return mapLabel(res.data.label);
   },

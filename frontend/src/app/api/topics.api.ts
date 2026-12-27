@@ -9,6 +9,7 @@ export const mapTopic = (t: any): Topic => ({
   name: t.name,
   color: t.color ?? "#64748B",
   boardId: t.boardId ?? "",
+  isArchived: Boolean(t.isArchived),
   createdAt: t.createdAt ?? new Date().toISOString(),
 });
 
@@ -27,10 +28,11 @@ export const topicsApi = {
     return mapTopic(res.data.topic);
   },
 
-  update: async (id: string, data: { name?: string; color?: string | null }): Promise<Topic> => {
+  update: async (id: string, data: { name?: string; color?: string | null; isArchived?: boolean }): Promise<Topic> => {
     const res = await httpClient.patch<TopicEnvelope>(`/topics/${id}`, {
       name: data.name,
       color: data.color,
+      isArchived: data.isArchived,
     });
     return mapTopic(res.data.topic);
   },

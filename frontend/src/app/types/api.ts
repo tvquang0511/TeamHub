@@ -216,6 +216,7 @@ export interface Label {
   name: string;
   color: string;
   boardId: string;
+  isArchived?: boolean;
   createdAt?: string;
 }
 
@@ -224,6 +225,7 @@ export interface Topic {
   name: string;
   color: string;
   boardId: string;
+  isArchived?: boolean;
   createdAt?: string;
 }
 

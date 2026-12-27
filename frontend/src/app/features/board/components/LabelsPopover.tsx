@@ -42,10 +42,11 @@ export function LabelsPopover(props: {
   const attachedCount = props.attachedLabels.length;
 
   const filtered = useMemo(() => {
+    const visible = props.boardLabels.filter((l) => !l.isArchived || attached.has(l.id));
     const needle = q.trim().toLowerCase();
-    if (!needle) return props.boardLabels;
-    return props.boardLabels.filter((l) => l.name.toLowerCase().includes(needle));
-  }, [q, props.boardLabels]);
+    if (!needle) return visible;
+    return visible.filter((l) => l.name.toLowerCase().includes(needle));
+  }, [q, props.boardLabels, attached]);
 
   const createMutation = useMutation({
     mutationFn: () =>
@@ -112,6 +113,9 @@ export function LabelsPopover(props: {
                         style={{ backgroundColor: l.color || "#64748B" }}
                       />
                       <span className="truncate">{l.name}</span>
+                      {l.isArchived ? (
+                        <span className="shrink-0 text-[10px] text-muted-foreground">(Đã ẩn)</span>
+                      ) : null}
                     </span>
                     {isOn ? <Check className="h-4 w-4" /> : null}
                   </button>

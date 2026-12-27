@@ -127,6 +127,7 @@ const mapLabel = (l: any): Label => ({
   name: l.name,
   color: l.color ?? "#64748B",
   boardId: l.boardId ?? "",
+  isArchived: Boolean(l.isArchived),
   createdAt: l.createdAt ?? new Date().toISOString(),
 });
 
@@ -135,6 +136,7 @@ const mapTopic = (t: any): Topic => ({
   name: t.name,
   color: t.color ?? "#64748B",
   boardId: t.boardId ?? "",
+  isArchived: Boolean(t.isArchived),
   createdAt: t.createdAt ?? new Date().toISOString(),
 });
 

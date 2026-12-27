@@ -826,17 +826,22 @@ export const CardItem: React.FC<CardItemProps> = ({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="__none__">Không có chủ đề</SelectItem>
-                  {boardTopics.map((t) => (
-                    <SelectItem key={t.id} value={t.id}>
-                      <span className="inline-flex items-center gap-2">
-                        <span
-                          className="h-2.5 w-2.5 rounded-full"
-                          style={{ backgroundColor: t.color || "#64748B" }}
-                        />
-                        {t.name}
-                      </span>
-                    </SelectItem>
-                  ))}
+                  {boardTopics
+                    .filter((t) => !t.isArchived || t.id === card.topicId)
+                    .map((t) => (
+                      <SelectItem key={t.id} value={t.id}>
+                        <span className="inline-flex items-center gap-2">
+                          <span
+                            className="h-2.5 w-2.5 rounded-full"
+                            style={{ backgroundColor: t.color || "#64748B" }}
+                          />
+                          {t.name}
+                          {t.isArchived ? (
+                            <span className="text-[11px] text-muted-foreground">(Đã ẩn)</span>
+                          ) : null}
+                        </span>
+                      </SelectItem>
+                    ))}
                 </SelectContent>
               </Select>
             </div>

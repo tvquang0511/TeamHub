@@ -30,7 +30,9 @@ export const BoardFilterDialog: React.FC<BoardFilterDialogProps> = ({
   onFilterChange,
 }) => {
   const members = board.members ?? [];
-  const labels = board.labels ?? [];
+  const labels = (board.labels ?? []).filter(
+    (l) => !l.isArchived || filters.labelIds.includes(l.id),
+  );
 
   const isFiltered =
     Boolean(filters.search) ||

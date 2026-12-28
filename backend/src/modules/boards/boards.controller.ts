@@ -109,7 +109,12 @@ export class BoardsController {
     const userId = req.user!.id;
     const boardId = String(req.params.id);
     const input = executeCardsInputSchema.parse(req.body);
-    const result = await boardAiAgentService.executeApprovedPlan(userId, boardId, input.plan);
+    const result = await boardAiAgentService.executeApprovedPlan(
+      userId,
+      boardId,
+      input.plan,
+      input.sessionId,
+    );
     res.status(201).json(result);
   };
 }

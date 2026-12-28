@@ -4,20 +4,30 @@ import { z } from "zod";
 
 import prisma from "../../infrastructure/database/prisma";
 import { aiService } from "../../infrastructure/ai";
+import { runAgentLoop } from "../../infrastructure/agent/agent.harness";
+import { AgentSessionStore } from "../../infrastructure/agent/agent.session";
+import type {
+  AgentGoal,
+  AgentStepTrace,
+  AgentStopReason,
+} from "../../infrastructure/agent/agent.types";
 import { ApiError } from "../../common/errors/ApiError";
 import { getWorkspacePermissions, hasBoardPermission } from "../../common/permissions/workspacePermissions";
 import { bumpBoardCacheVersion } from "../../infrastructure/redis/redisCache";
 import {
   type AgentCheck,
   type BulkCardPlan,
-  type RawDraftCardInput,
   bulkCardPlanSchema,
   isStructuredCardMarkdown,
-  parseMarkdownToRawCards,
-  reconcilePlanWithBoard,
 } from "./boardAiAgent.parser";
+import {
+  type BoardAgentScratchpad,
+  type BoardSnapshot,
+  createBoardAgentTools,
+} from "./agent/boardAgent.tools";
 
 export const agentTurnInputSchema = z.object({
+  sessionId: z.string().uuid().optional(),
   message: z.string().trim().min(1, "Vui lòng nhập nội dung hoặc yêu cầu").max(60000),
   defaultListId: z.string().uuid().optional(),
   sprintId: z.string().uuid().nullable().optional(),
@@ -31,46 +41,14 @@ export const agentTurnInputSchema = z.object({
     )
     .max(12)
     .optional(),
-  forceAi: z.boolean().optional(),
 });
 
 export const executeCardsInputSchema = z.object({
+  sessionId: z.string().uuid().optional(),
   plan: bulkCardPlanSchema,
 });
 
-const llmCardSchema = z.object({
-  tempId: z.string().optional(),
-  selected: z.boolean().optional(),
-  title: z.string().min(1),
-  description: z.string().optional().default(""),
-  listId: z.string().optional(),
-  topicName: z.string().nullable().optional(),
-  labelNames: z.array(z.string()).optional().default([]),
-  checklists: z
-    .array(
-      z.object({
-        title: z.string().min(1),
-        items: z.array(
-          z.union([
-            z.string(),
-            z.object({
-              title: z.string().min(1),
-              isDone: z.boolean().optional(),
-            }),
-          ]),
-        ),
-      }),
-    )
-    .optional()
-    .default([]),
-  initialComment: z.string().nullable().optional(),
-});
-
-const llmAgentResponseSchema = z.object({
-  assistantMessage: z.string().min(1),
-  diffSummary: z.array(z.string()).optional().default([]),
-  cards: z.array(llmCardSchema).min(1).max(30),
-});
+const sessionStore = new AgentSessionStore<BoardAgentScratchpad>();
 
 export class BoardAiAgentService {
   private async loadBoardContext(userId: string, boardId: string) {
@@ -84,7 +62,11 @@ export class BoardAiAgentService {
         lists: {
           where: { archivedAt: null },
           orderBy: [{ position: "asc" }, { createdAt: "asc" }],
-          select: { id: true, name: true },
+          select: {
+            id: true,
+            name: true,
+            _count: { select: { cards: { where: { archivedAt: null } } } },
+          },
         },
         topics: {
           orderBy: [{ isArchived: "asc" }, { createdAt: "asc" }],
@@ -95,10 +77,16 @@ export class BoardAiAgentService {
           select: { id: true, name: true, color: true, isArchived: true },
         },
         sprints: {
-          where: { status: "ACTIVE" },
           orderBy: { startDate: "desc" },
-          take: 1,
-          select: { id: true, name: true },
+          take: 5,
+          select: { id: true, name: true, status: true },
+        },
+        members: {
+          select: {
+            userId: true,
+            role: true,
+            user: { select: { displayName: true } },
+          },
         },
       },
     });
@@ -127,19 +115,35 @@ export class BoardAiAgentService {
 
     const policy = await getWorkspacePermissions(board.workspaceId);
     if (!hasBoardPermission(policy, boardMember.role, "board.manageCards")) {
-      throw new ApiError(403, "BOARD_FORBIDDEN", "Bạn không có quyền tạo thẻ trên board này");
+      throw new ApiError(403, "BOARD_FORBIDDEN", "Bạn không có quyền thao tác thẻ trên board này");
     }
 
     if (board.lists.length === 0) {
       throw new ApiError(400, "LIST_REQUIRED", "Board chưa có cột (List) nào. Hãy tạo ít nhất 1 cột trước.");
     }
 
+    const snapshot: BoardSnapshot = {
+      lists: board.lists.map((l) => ({ id: l.id, name: l.name, cardCount: l._count.cards })),
+      topics: board.topics,
+      labels: board.labels,
+      sprints: board.sprints,
+      members: board.members.map((m) => ({
+        userId: m.userId,
+        displayName: m.user.displayName,
+        role: m.role,
+      })),
+    };
+
     return {
       board,
-      boardMember,
-      policy,
-      canUseAi: hasBoardPermission(policy, boardMember.role, "board.useAiBreakdown"),
-      canManageLabelsTopics: hasBoardPermission(policy, boardMember.role, "board.manageLabelsTopics"),
+      snapshot,
+      permissions: {
+        canManageCards: true,
+        canManageLabelsTopics: hasBoardPermission(policy, boardMember.role, "board.manageLabelsTopics"),
+        canManageAssignees: hasBoardPermission(policy, boardMember.role, "board.manageAssignees"),
+        canManageSprints: hasBoardPermission(policy, boardMember.role, "board.manageSprints"),
+        canUseAi: hasBoardPermission(policy, boardMember.role, "board.useAiBreakdown"),
+      },
     };
   }
 
@@ -148,176 +152,161 @@ export class BoardAiAgentService {
     boardId: string,
     input: z.infer<typeof agentTurnInputSchema>,
   ): Promise<{
+    sessionId: string;
+    stopReason: AgentStopReason;
     assistantMessage: string;
     diffSummary: string[];
     checks: AgentCheck[];
-    plan: BulkCardPlan;
-    modeUsed: "markdown" | "ai";
+    trace: AgentStepTrace[];
+    plan: BulkCardPlan | null;
     provider?: string;
   }> {
     const ctx = await this.loadBoardContext(userId, boardId);
-    const { board } = ctx;
+    const { board, snapshot, permissions } = ctx;
 
-    const validListIds = new Set(board.lists.map((l) => l.id));
-    const defaultListId =
-      input.defaultListId && validListIds.has(input.defaultListId)
-        ? input.defaultListId
-        : input.currentPlan?.defaultListId && validListIds.has(input.currentPlan.defaultListId)
-          ? input.currentPlan.defaultListId
-          : board.lists[0].id;
-
-    const sprintId =
-      input.sprintId !== undefined
-        ? input.sprintId
-        : input.currentPlan?.sprintId !== undefined
-          ? input.currentPlan.sprintId
-          : board.sprints[0]?.id ?? null;
-
-    // TURN 1: Initial plan from structured Markdown (verbatim, zero token loss)
-    if (!input.currentPlan && !input.forceAi && isStructuredCardMarkdown(input.message)) {
-      const rawCards = parseMarkdownToRawCards(input.message, defaultListId);
-      if (rawCards.length > 0) {
-        const { plan, checks } = reconcilePlanWithBoard({
-          rawCards,
-          boardLists: board.lists,
-          boardTopics: board.topics,
-          boardLabels: board.labels,
-          defaultListId,
-          sprintId,
-        });
-
-        const totalChecklists = plan.cards.reduce(
-          (s, c) => s + c.checklists.reduce((a, cl) => a + cl.items.length, 0),
-          0,
-        );
-        const hasOverall = plan.cards.some((c) => /overall|completion|tổng kết/i.test(c.title));
-        const newTopicNames = plan.topics.filter((t) => t.status === "new").map((t) => t.name);
-
-        const lines = [
-          `Mình đã phân tích nguyên văn tài liệu của bạn thành **${plan.cards.length} thẻ** (${totalChecklists} mục checklist).`,
-        ];
-        if (newTopicNames.length > 0) {
-          lines.push(`• Đề xuất tạo mới ${newTopicNames.length} Chủ đề: ${newTopicNames.join(", ")}.`);
-        }
-        if (hasOverall) {
-          lines.push(
-            "• Cuối tài liệu có mục tổng kết/tiêu chí hoàn thành nên mình tạm đưa vào thẻ cuối — bạn có thể bỏ tick ở cột phải hoặc nhắn mình bỏ đi.",
-          );
-        }
-        lines.push(
-          "Hãy kiểm tra bản nháp bên phải. Bạn có thể sửa trực tiếp hoặc chat yêu cầu mình chỉnh sửa thêm trước khi bấm **Chốt & Tạo thẻ**!",
-        );
-
-        return {
-          assistantMessage: lines.join("\n"),
-          diffSummary: [`Trích xuất ${plan.cards.length} thẻ từ tài liệu Markdown`],
-          checks,
-          plan,
-          modeUsed: "markdown",
-        };
-      }
-    }
-
-    // AI AGENT MODE (Turn 1 freeform / forceAi OR Turn 2..N conversational refinement)
-    if (!ctx.canUseAi) {
+    if (!permissions.canUseAi) {
       throw new ApiError(403, "BOARD_FORBIDDEN", "Bạn không có quyền sử dụng AI Agent trong workspace này");
     }
 
-    const listsContext = board.lists.map((l) => `- ${l.name} (id: "${l.id}")`).join("\n");
-    const topicsContext =
-      board.topics
-        .filter((t) => !t.isArchived)
-        .map((t) => t.name)
-        .join(", ") || "(chưa có)";
-    const labelsContext =
-      board.labels
-        .filter((l) => !l.isArchived)
-        .map((l) => l.name)
-        .join(", ") || "(chưa có)";
+    const validListIds = new Set(snapshot.lists.map((l) => l.id));
+    const activeSprint = snapshot.sprints.find((s) => s.status === "ACTIVE") ?? null;
 
-    const isRefinement = Boolean(input.currentPlan);
+    // Load or create persistent AgentSession (Redis + Memory fallback)
+    let session = input.sessionId ? await sessionStore.get(input.sessionId, boardId, userId) : null;
+    const defaultListId =
+      input.defaultListId && validListIds.has(input.defaultListId)
+        ? input.defaultListId
+        : session?.scratchpad.defaultListId && validListIds.has(session.scratchpad.defaultListId)
+          ? session.scratchpad.defaultListId
+          : snapshot.lists[0].id;
+    const sprintId =
+      input.sprintId !== undefined
+        ? input.sprintId
+        : session?.scratchpad.sprintId !== undefined
+          ? session.scratchpad.sprintId
+          : activeSprint?.id ?? null;
 
-    const systemPrompt = `Bạn là AI Board Agent của TeamHub — trợ lý quản lý dự án theo mô hình Human-in-the-Loop.
-Nhiệm vụ của bạn là ${
-      isRefinement
-        ? "cập nhật Bản nháp kế hoạch (currentPlan) theo đúng yêu cầu chỉnh sửa mới nhất của người dùng, GIỮ NGUYÊN toàn bộ các thẻ/checklist không liên quan đến yêu cầu sửa."
-        : "phân tích yêu cầu hoặc tài liệu người dùng gửi để lập Bản nháp kế hoạch tạo đồng loạt thẻ (cards) chi tiết, rõ ràng."
+    if (!session) {
+      session = await sessionStore.create(boardId, userId, {
+        rawDocument: null,
+        defaultListId,
+        sprintId,
+        draftPlan: input.currentPlan ?? null,
+        checks: [],
+        boardSnapshot: snapshot,
+      });
+    } else {
+      session.scratchpad.boardSnapshot = snapshot;
+      session.scratchpad.defaultListId = defaultListId;
+      session.scratchpad.sprintId = sprintId;
+      // Hydrate any manual edits made by the user on the right-hand inspector
+      if (input.currentPlan) {
+        session.scratchpad.draftPlan = input.currentPlan;
+      }
     }
 
-NGỮ CẢNH BOARD HIỆN TẠI ("${board.name}"):
-- Danh sách cột (Lists):
-${listsContext}
-- Cột mặc định (defaultListId): "${defaultListId}"
-- Chủ đề (Topics) đang có: ${topicsContext}
-- Nhãn (Labels) đang có: ${labelsContext}
+    const hasStructuredDoc = isStructuredCardMarkdown(input.message);
+    if (hasStructuredDoc) {
+      session.scratchpad.rawDocument = input.message;
+    }
 
-QUY TẮC BẮT BUỘC:
-1. Mỗi card có tối đa 1 topicName (ưu tiên tái sử dụng tên Topic sẵn có nếu phù hợp) và tối đa 5 labelNames.
-2. title <= 200 ký tự, description <= 4800 ký tự, mỗi checklist item <= 200 ký tự, tối đa 30 cards.
-3. Nếu tài liệu có mục Attachments/Deliverables dạng danh sách đầu ra, tách thành 1 checklist tên "Deliverables / Tài liệu bàn giao".
-4. Nếu tài liệu có mục Comment template, đưa nguyên nội dung mẫu vào trường "initialComment".
-5. Trả về DUY NHẤT JSON hợp lệ đúng cấu trúc sau (bằng Tiếng Việt cho assistantMessage và diffSummary):
-{
-  "assistantMessage": "Giải thích ngắn gọn những gì bạn đã làm và hỏi lại nếu có điểm cần chốt với người dùng",
-  "diffSummary": ["Tóm tắt thay đổi 1", "Tóm tắt thay đổi 2"],
-  "cards": [
-    {
-      "tempId": "giữ nguyên tempId cũ nếu là chỉnh sửa, hoặc tạo id ngắn như card-1",
-      "selected": true,
-      "title": "Tiêu đề thẻ",
-      "description": "Mô tả Markdown chi tiết",
-      "listId": "${defaultListId}",
-      "topicName": "Tên chủ đề hoặc null",
-      "labelNames": ["Label 1"],
-      "checklists": [
-        { "title": "Checklist", "items": [{ "title": "Bước 1", "isDone": false }] }
+    const goal: AgentGoal = {
+      objective: hasStructuredDoc
+        ? "Bóc tách tài liệu Markdown lộ trình thành bản nháp thẻ đầy đủ, kiểm định và trình người dùng phê duyệt"
+        : input.message.slice(0, 300),
+      boardId,
+      boardName: board.name,
+      actorId: userId,
+      permissions: {
+        canManageCards: permissions.canManageCards,
+        canManageLabelsTopics: permissions.canManageLabelsTopics,
+        canManageAssignees: permissions.canManageAssignees,
+        canManageSprints: permissions.canManageSprints,
+      },
+      successCriteria: [
+        "Đọc ngữ cảnh Board khi cần để tránh trùng lặp hoặc trả lời chính xác",
+        "Mọi thay đổi tạo/sửa thẻ chỉ ghi vào draftPlan trong Working Memory, không ghi DB",
+        "Gọi validate_draft_plan trước khi gọi request_human_approval",
+        "Kết thúc tường minh bằng request_human_approval hoặc reply_or_clarify",
       ],
-      "initialComment": "Nội dung comment mẫu hoặc null"
-    }
-  ]
-}`;
+    };
 
-    const historyText = (input.history ?? [])
-      .slice(-6)
-      .map((h) => `${h.role === "user" ? "Người dùng" : "Agent"}: ${h.content}`)
+    const listsContext = snapshot.lists.map((l) => `- ${l.name} (id: "${l.id}", ${l.cardCount} thẻ)`).join("\n");
+    const draftSummary = session.scratchpad.draftPlan
+      ? session.scratchpad.draftPlan.cards
+          .map(
+            (c, i) =>
+              `#${i + 1} [${c.selected ? "x" : " "}] "${c.title}" (listId=${c.listId}, topic=${c.topicName ?? "none"}, checklists=${c.checklists.reduce((s, cl) => s + cl.items.length, 0)})`,
+          )
+          .join("\n")
+      : "(chưa có bản nháp)";
+
+    const systemPrompt = `Bạn là TeamHub Board Agent — AI Agent vận hành theo vòng lặp ReAct + Human-in-the-Loop.
+
+MỤC TIÊU (GOAL): ${goal.objective}
+BOARD HIỆN TẠI: "${board.name}"
+CÁC CỘT (LISTS):
+${listsContext}
+CỘT MẶC ĐỊNH: "${defaultListId}"
+BẢN NHÁP HIỆN TẠI TRONG WORKING MEMORY:
+${draftSummary}
+
+NGUYÊN TẮC VẬN HÀNH:
+1. Nếu người dùng hỏi thông tin về Board (thẻ quá hạn, tiến độ, tìm thẻ...) → gọi \`get_board_overview\` / \`search_board_cards\` rồi kết thúc bằng \`reply_or_clarify(mode="answered")\`.
+2. Nếu người dùng gửi tài liệu Markdown có cấu trúc (đã nạp sẵn trong \`rawDocument\`) → BẮT BUỘC gọi \`extract_markdown_roadmap\` trước để giữ nguyên 100% checklist & mô tả (không tóm tắt bớt), sau đó gọi \`validate_draft_plan\` (kiểm tra trùng thẻ trên board) rồi gọi \`request_human_approval\`.
+3. Nếu người dùng đưa mô tả tự do để lập kế hoạch mới → gọi \`propose_draft_cards\` với đầy đủ title, description, topicName, labelNames, checklists → gọi \`validate_draft_plan\` → gọi \`request_human_approval\`.
+4. Nếu người dùng yêu cầu chỉnh sửa bản nháp hiện có → dùng \`modify_draft_cards\` sửa đúng các thẻ cần sửa (tiết kiệm token, không làm mất thẻ khác) → gọi \`request_human_approval\`.
+5. Luôn giao tiếp bằng Tiếng Việt rõ ràng, súc tích. Khi gọi \`request_human_approval\`, hãy tóm tắt rõ những gì bạn kiểm tra được và hỏi người dùng xác nhận.`;
+
+    const recentHistory = (session.history.length > 0 ? session.history : input.history ?? [])
+      .slice(-4)
+      .map((h) => `${h.role === "user" ? "User" : "Agent"}: ${h.content.slice(0, 600)}`)
       .join("\n");
 
-    const userPrompt = isRefinement
-      ? `LỊCH SỬ GẦN ĐÂY:\n${historyText || "(không có)"}\n\nBẢN NHÁP HIỆN TẠI (JSON):\n${JSON.stringify(input.currentPlan)}\n\nYÊU CẦU CHỈNH SỬA MỚI CỦA NGƯỜI DÙNG:\n${input.message}`
-      : `NỘI DUNG / YÊU CẦU TỪ NGƯỜI DÙNG:\n${input.message}`;
+    const userPrompt = hasStructuredDoc
+      ? `[Hệ thống: Người dùng đã gửi một tài liệu Markdown có cấu trúc dài ${input.message.length} ký tự và đã được lưu vào scratchpad.rawDocument. Xem trước phần đầu:\n${input.message.slice(0, 600)}...\nHãy gọi tool extract_markdown_roadmap để bóc tách nguyên văn, kiểm tra trùng với bảng bằng validate_draft_plan, rồi trình người dùng duyệt bằng request_human_approval.]`
+      : `${recentHistory ? `Lịch sử gần đây:\n${recentHistory}\n\n` : ""}Yêu cầu mới của người dùng:\n${input.message}`;
 
-    const { data, provider } = await aiService.generateStructuredJson(
+    const tools = createBoardAgentTools();
+    const loopRes = await runAgentLoop({
+      goal,
       systemPrompt,
       userPrompt,
-      llmAgentResponseSchema,
-      { maxOutputTokens: 8192, temperature: 0.2 },
-    );
-
-    const existingTopicColors = new Map(
-      (input.currentPlan?.topics ?? []).map((t) => [t.name.toLowerCase(), t.color]),
-    );
-    const existingLabelColors = new Map(
-      (input.currentPlan?.labels ?? []).map((l) => [l.name.toLowerCase(), l.color]),
-    );
-
-    const { plan, checks } = reconcilePlanWithBoard({
-      rawCards: data.cards as RawDraftCardInput[],
-      boardLists: board.lists,
-      boardTopics: board.topics,
-      boardLabels: board.labels,
-      defaultListId,
-      sprintId,
-      existingTopicColors,
-      existingLabelColors,
+      tools,
+      scratchpad: session.scratchpad,
+      llm: aiService,
+      maxSteps: 6,
+      timeoutMs: 35_000,
     });
 
+    // Save conversation & updated scratchpad to session store
+    session.history.push(
+      {
+        role: "user",
+        content: hasStructuredDoc
+          ? `[Đã gửi tài liệu Markdown ${input.message.length} ký tự]`
+          : input.message.slice(0, 1200),
+      },
+      {
+        role: "assistant",
+        content: loopRes.assistantMessage.slice(0, 1200),
+      },
+    );
+    if (session.history.length > 16) {
+      session.history = session.history.slice(-16);
+    }
+    session.scratchpad = loopRes.scratchpad;
+    await sessionStore.save(session);
+
     return {
-      assistantMessage: data.assistantMessage,
-      diffSummary: data.diffSummary,
-      checks,
-      plan,
-      modeUsed: "ai",
-      provider,
+      sessionId: session.sessionId,
+      stopReason: loopRes.stopReason,
+      assistantMessage: loopRes.assistantMessage,
+      diffSummary: loopRes.diffSummary,
+      checks: session.scratchpad.checks,
+      trace: loopRes.trace,
+      plan: session.scratchpad.draftPlan,
+      provider: loopRes.provider,
     };
   }
 
@@ -325,16 +314,18 @@ QUY TẮC BẮT BUỘC:
     userId: string,
     boardId: string,
     plan: BulkCardPlan,
+    sessionId?: string,
   ) {
     const ctx = await this.loadBoardContext(userId, boardId);
-    const { board, canManageLabelsTopics } = ctx;
+    const { board, snapshot, permissions } = ctx;
+    const canManageLabelsTopics = permissions.canManageLabelsTopics;
 
     const selectedCards = plan.cards.filter((c) => c.selected);
     if (selectedCards.length === 0) {
       throw new ApiError(400, "NO_CARDS_SELECTED", "Hãy chọn ít nhất 1 thẻ để tạo");
     }
 
-    const validListIds = new Set(board.lists.map((l) => l.id));
+    const validListIds = new Set(snapshot.lists.map((l) => l.id));
     for (const c of selectedCards) {
       if (!validListIds.has(c.listId)) {
         throw new ApiError(400, "LIST_INVALID", `Cột đích của thẻ "${c.title}" không thuộc board này`);
@@ -351,9 +342,8 @@ QUY TẮC BẮT BUỘC:
       }
     }
 
-    // Resolve topics & labels (reuse existing, unarchive archived matches, create new ones if permitted)
-    const topicByLower = new Map(board.topics.map((t) => [t.name.trim().toLowerCase(), t]));
-    const labelByLower = new Map(board.labels.map((l) => [l.name.trim().toLowerCase(), l]));
+    const topicByLower = new Map(snapshot.topics.map((t) => [t.name.trim().toLowerCase(), t]));
+    const labelByLower = new Map(snapshot.labels.map((l) => [l.name.trim().toLowerCase(), l]));
     const plannedTopicColor = new Map(plan.topics.map((t) => [t.name.trim().toLowerCase(), t.color]));
     const plannedLabelColor = new Map(plan.labels.map((l) => [l.name.trim().toLowerCase(), l.color]));
 
@@ -411,7 +401,6 @@ QUY TẮC BẮT BUỘC:
       }
     }
 
-    // Compute current max card position per target list in 1 query
     const targetListIds = Array.from(new Set(selectedCards.map((c) => c.listId)));
     const existingPositions = await prisma.cards.groupBy({
       by: ["listId"],
@@ -426,7 +415,6 @@ QUY TẮC BẮT BUỘC:
       nextPosByList.set(listId, Number.isFinite(maxVal) ? maxVal : 0);
     }
 
-    // Pre-build all batch rows with deterministic UUIDs
     const cardsRows: Array<{
       id: string;
       listId: string;
@@ -521,7 +509,6 @@ QUY TẮC BẮT BUỘC:
       });
     }
 
-    // Atomic batch execution (<= 9 queries total, < 400ms on Supabase)
     await prisma.$transaction(
       async (tx) => {
         if (topicsToUnarchiveIds.length > 0) {
@@ -563,6 +550,10 @@ QUY TẮC BẮT BUỘC:
       },
       { timeout: 15000 },
     );
+
+    if (sessionId) {
+      await sessionStore.delete(sessionId);
+    }
 
     await bumpBoardCacheVersion(boardId);
 

@@ -1,6 +1,8 @@
+import crypto from "crypto";
 import { z } from "zod";
 import env from "../../config/env";
 import { ApiError } from "../../common/errors/ApiError";
+import type { ToolCallingMessage, ToolCallingStepResult } from "../agent/agent.types";
 import { IAiProvider } from "./providers/ai-provider.interface";
 import { GeminiProvider } from "./providers/gemini.provider";
 import { FitAiProvider } from "./providers/fitai.provider";
@@ -318,6 +320,212 @@ export class AiService {
       400,
       "AI_GENERATION_FAILED",
       "AI Agent không thể tạo kế hoạch hợp lệ. Vui lòng thử lại hoặc kiểm tra API Key.",
+      { fallbackErrors },
+    );
+  }
+
+  private splitThinkAndContent(raw: string): { thought?: string; content: string } {
+    const thinkMatches = [...raw.matchAll(/<think>([\s\S]*?)<\/think>/gi)];
+    if (thinkMatches.length === 0) {
+      return { content: raw.trim() };
+    }
+    const thought = thinkMatches
+      .map((m) => m[1].trim())
+      .filter(Boolean)
+      .join("\n");
+    const content = raw.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+    return { thought: thought || undefined, content };
+  }
+
+  private getOpenAiCompatibleConfigs(): Record<string, { endpoint: string; apiKey: string; models: string[] }> {
+    const fitaiBaseUrl = (env.FITAI_BASE_URL || process.env.FITAI_BASE_URL || "https://api-fit.hcmus.edu.vn/v1")
+      .trim()
+      .replace(/\/+$/, "");
+    const fitaiModel = (env.FITAI_MODEL || process.env.FITAI_MODEL || "Qwen-27B").trim();
+
+    return {
+      fitai: {
+        endpoint: `${fitaiBaseUrl}/chat/completions`,
+        apiKey: (env.FITAI_API_KEY || process.env.FITAI_API_KEY || "").trim(),
+        models: [fitaiModel],
+      },
+      deepseek: {
+        endpoint: "https://api.deepseek.com/chat/completions",
+        apiKey: (env.DEEPSEEK_API_KEY || process.env.DEEPSEEK_API_KEY || "").trim(),
+        models: ["deepseek-chat"],
+      },
+      groq: {
+        endpoint: "https://api.groq.com/openai/v1/chat/completions",
+        apiKey: (env.GROQ_API_KEY || process.env.GROQ_API_KEY || "").trim(),
+        models: ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"],
+      },
+      together: {
+        endpoint: "https://api.together.xyz/v1/chat/completions",
+        apiKey: (env.TOGETHER_API_KEY || process.env.TOGETHER_API_KEY || "").trim(),
+        models: ["meta-llama/Llama-3.3-70B-Instruct-Turbo", "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo"],
+      },
+      openai: {
+        endpoint: "https://api.openai.com/v1/chat/completions",
+        apiKey: (env.OPENAI_API_KEY || process.env.OPENAI_API_KEY || "").trim(),
+        models: ["gpt-4o-mini", "gpt-4o"],
+      },
+      openrouter: {
+        endpoint: "https://openrouter.ai/api/v1/chat/completions",
+        apiKey: (env.OPENROUTER_API_KEY || process.env.OPENROUTER_API_KEY || "").trim(),
+        models: ["google/gemini-2.0-flash-001", "openai/gpt-4o-mini"],
+      },
+    };
+  }
+
+  /**
+   * Executes 1 ReAct / Tool-Calling step across configured providers (FIT-AI prioritized).
+   * Supports native OpenAI `tools` + Qwen `<think>` extraction, with automatic JSON-ReAct fallback.
+   */
+  async runToolCallingStep(
+    messages: ToolCallingMessage[],
+    tools: Array<{ name: string; description: string; parameters: Record<string, unknown> }>,
+    options?: { maxOutputTokens?: number; temperature?: number },
+  ): Promise<ToolCallingStepResult> {
+    const selectedProviderName = (env.AI_PROVIDER || process.env.AI_PROVIDER || "auto").toLowerCase();
+    const customModel = env.AI_MODEL || process.env.AI_MODEL;
+    const maxOutputTokens = options?.maxOutputTokens ?? 4096;
+    const temperature = options?.temperature ?? 0.2;
+
+    const candidates =
+      selectedProviderName !== "auto"
+        ? [selectedProviderName]
+        : ["fitai", "deepseek", "gemini", "groq", "together", "openai", "openrouter"];
+
+    const configured = candidates.filter((name) => this.getProvider(name)?.isConfigured());
+    if (configured.length === 0) {
+      throw new ApiError(400, "AI_CONFIG_ERROR", "Chưa có AI Provider nào được cấu hình API Key.");
+    }
+
+    const openaiConfigs = this.getOpenAiCompatibleConfigs();
+    const openaiTools = tools.map((t) => ({
+      type: "function" as const,
+      function: {
+        name: t.name,
+        description: t.description,
+        parameters: t.parameters,
+      },
+    }));
+
+    const fallbackErrors: Record<string, string> = {};
+
+    for (const providerName of configured) {
+      try {
+        if (providerName === "gemini") {
+          // Gemini fallback using structured JSON ReAct protocol
+          const reactSystem = `${messages[0]?.content ?? ""}\n\nCÔNG CỤ KHẢ DỤNG:\n${tools
+            .map((t) => `- ${t.name}: ${t.description} | schema=${JSON.stringify(t.parameters)}`)
+            .join("\n")}\n\nTrả về JSON duy nhất: { "thought": "...", "toolCalls": [{ "name": "...", "arguments": {} }], "content": null }`;
+          const transcript = messages
+            .slice(1)
+            .map((m) => `[${m.role}${m.name ? `:${m.name}` : ""}] ${m.content ?? JSON.stringify(m.tool_calls ?? "")}`)
+            .join("\n\n");
+
+          const reactSchema = z.object({
+            thought: z.string().optional(),
+            content: z.string().nullable().optional(),
+            toolCalls: z
+              .array(z.object({ name: z.string(), arguments: z.record(z.string(), z.any()).optional() }))
+              .optional()
+              .default([]),
+          });
+          const raw = await this.callJsonProvider("gemini", reactSystem, transcript, {
+            maxOutputTokens,
+            temperature,
+            customModel,
+          });
+          const parsed = reactSchema.parse(this.extractJsonObject(raw));
+          return {
+            thought: parsed.thought,
+            content: parsed.content ?? null,
+            toolCalls: parsed.toolCalls.map((tc) => ({
+              id: crypto.randomUUID(),
+              name: tc.name,
+              argumentsJson: JSON.stringify(tc.arguments ?? {}),
+            })),
+            provider: "gemini",
+          };
+        }
+
+        const cfg = openaiConfigs[providerName];
+        if (!cfg || !cfg.apiKey) continue;
+        const models = customModel ? [customModel] : cfg.models;
+        let lastErr = `${providerName} tool-calling failed`;
+
+        for (const model of models) {
+          const res = await fetch(cfg.endpoint, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${cfg.apiKey}`,
+            },
+            body: JSON.stringify({
+              model,
+              messages,
+              tools: openaiTools,
+              tool_choice: "auto",
+              temperature,
+              max_tokens: maxOutputTokens,
+            }),
+          });
+
+          if (!res.ok) {
+            lastErr = `(${res.status}) ${await res.text()}`;
+            continue;
+          }
+
+          const json = (await res.json()) as any;
+          const choiceMsg = json?.choices?.[0]?.message;
+          if (!choiceMsg) {
+            lastErr = "Empty response from provider";
+            continue;
+          }
+
+          const rawContent = typeof choiceMsg.content === "string" ? choiceMsg.content : "";
+          const { thought, content } = this.splitThinkAndContent(rawContent);
+          const reasoningField =
+            typeof choiceMsg.reasoning_content === "string" ? choiceMsg.reasoning_content.trim() : undefined;
+
+          const nativeCalls: Array<{ id: string; name: string; argumentsJson: string }> = Array.isArray(
+            choiceMsg.tool_calls,
+          )
+            ? choiceMsg.tool_calls.map((tc: any) => ({
+                id: String(tc.id || crypto.randomUUID()),
+                name: String(tc.function?.name || ""),
+                argumentsJson:
+                  typeof tc.function?.arguments === "string"
+                    ? tc.function.arguments
+                    : JSON.stringify(tc.function?.arguments ?? {}),
+              }))
+            : [];
+
+          return {
+            thought: reasoningField || thought,
+            content: content || null,
+            toolCalls: nativeCalls,
+            provider: providerName,
+          };
+        }
+
+        throw new Error(lastErr);
+      } catch (err: any) {
+        fallbackErrors[providerName] = err?.message || String(err);
+      }
+    }
+
+    const joinedErrors = Object.values(fallbackErrors).join(" | ");
+    if (joinedErrors.includes("Budget has been exceeded") || joinedErrors.includes("422")) {
+      throw new ApiError(400, "AI_QUOTA_EXCEEDED", "Budget has been exceeded", { fallbackErrors });
+    }
+
+    throw new ApiError(
+      400,
+      "AI_GENERATION_FAILED",
+      "Agent không thể gọi mô hình AI. Vui lòng thử lại.",
       { fallbackErrors },
     );
   }

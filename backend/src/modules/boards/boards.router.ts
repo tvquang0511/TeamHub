@@ -43,4 +43,8 @@ boardsRoutes.delete("/:id/members/:userId", requireBoardAdmin(), boardMembersCon
 boardsRoutes.get("/:id/export", boardsController.exportBoard);
 boardsRoutes.post("/import", boardsController.importBoard);
 
+// AI Board Agent (Human-in-the-Loop Bulk Card Builder)
+boardsRoutes.post("/:id/ai/agent-turn", requireBoardMember(), boardsController.aiAgentTurn);
+boardsRoutes.post("/:id/ai/execute-cards", requireBoardMember(), boardsController.aiExecuteCards);
+
 boardsRoutes.post("/:id/leave", requireBoardMember(), boardsController.leave);

@@ -7,6 +7,11 @@ import {
   updateBoardBackgroundInputSchema,
   boardsService,
 } from "./boards.service";
+import {
+  agentTurnInputSchema,
+  boardAiAgentService,
+  executeCardsInputSchema,
+} from "./boardAiAgent.service";
 
 export class BoardsController {
   create = async (req: Request, res: Response) => {
@@ -89,6 +94,22 @@ export class BoardsController {
     const workspaceId = String(req.body.workspaceId);
     const importData = req.body.importData || req.body;
     const result = await boardsService.importBoard(userId, workspaceId, importData);
+    res.status(201).json(result);
+  };
+
+  aiAgentTurn = async (req: Request, res: Response) => {
+    const userId = req.user!.id;
+    const boardId = String(req.params.id);
+    const input = agentTurnInputSchema.parse(req.body);
+    const result = await boardAiAgentService.runAgentTurn(userId, boardId, input);
+    res.status(200).json(result);
+  };
+
+  aiExecuteCards = async (req: Request, res: Response) => {
+    const userId = req.user!.id;
+    const boardId = String(req.params.id);
+    const input = executeCardsInputSchema.parse(req.body);
+    const result = await boardAiAgentService.executeApprovedPlan(userId, boardId, input.plan);
     res.status(201).json(result);
   };
 }

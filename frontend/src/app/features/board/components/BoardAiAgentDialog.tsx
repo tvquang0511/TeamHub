@@ -417,7 +417,9 @@ export const BoardAiAgentDialog: React.FC<BoardAiAgentDialogProps> = ({
                     : "Dán nội dung Markdown lộ trình hoặc mô tả kế hoạch dự án..."
                 }
                 rows={plan ? 3 : 5}
-                className="text-xs resize-none"
+                className={`field-sizing-fixed text-xs resize-none overflow-y-auto ${
+                  plan ? "h-20 max-h-24" : "h-32 max-h-40"
+                }`}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
                     e.preventDefault();
@@ -739,7 +741,7 @@ export const BoardAiAgentDialog: React.FC<BoardAiAgentDialogProps> = ({
                                     updateCard(card.tempId, { description: e.target.value })
                                   }
                                   rows={5}
-                                  className="text-xs bg-white font-mono"
+                                  className="field-sizing-fixed h-32 max-h-48 overflow-y-auto text-xs bg-white font-mono"
                                 />
                               </div>
 
@@ -862,7 +864,7 @@ export const BoardAiAgentDialog: React.FC<BoardAiAgentDialogProps> = ({
                                       updateCard(card.tempId, { initialComment: e.target.value })
                                     }
                                     rows={3}
-                                    className="text-xs bg-white"
+                                    className="field-sizing-fixed h-20 max-h-32 overflow-y-auto text-xs bg-white"
                                   />
                                 </div>
                               ) : null}

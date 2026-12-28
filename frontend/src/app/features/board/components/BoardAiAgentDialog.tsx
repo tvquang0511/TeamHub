@@ -12,7 +12,6 @@ import {
   MessageSquare,
   Plus,
   Send,
-  Sparkles,
   Trash2,
   Wrench,
 } from "lucide-react";
@@ -263,18 +262,13 @@ export const BoardAiAgentDialog: React.FC<BoardAiAgentDialogProps> = ({
         {/* Header */}
         <DialogHeader className="px-4 sm:px-6 py-3.5 border-b shrink-0 bg-muted/30">
           <div className="flex items-center justify-between gap-3 pr-6">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                <Sparkles className="h-4 w-4" />
-              </div>
-              <div className="min-w-0">
-                <DialogTitle className="text-base truncate">
-                  AI Board Agent — Lập kế hoạch & Tạo thẻ đồng loạt
-                </DialogTitle>
-                <DialogDescription className="text-xs truncate">
-                  Agent phân tích & tự kiểm tra — chỉ tạo thẻ thật sau khi bạn kiểm tra và bấm Chốt
-                </DialogDescription>
-              </div>
+            <div className="min-w-0">
+              <DialogTitle className="text-base truncate">
+                AI Board Agent — Lập kế hoạch & Tạo thẻ đồng loạt
+              </DialogTitle>
+              <DialogDescription className="text-xs truncate">
+                Agent phân tích & tự kiểm tra — chỉ tạo thẻ thật sau khi bạn kiểm tra và bấm Chốt
+              </DialogDescription>
             </div>
             {plan || messages.length > 0 ? (
               <Button
@@ -631,7 +625,6 @@ export const BoardAiAgentDialog: React.FC<BoardAiAgentDialogProps> = ({
             <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4">
               {!plan ? (
                 <div className="h-full flex flex-col items-center justify-center text-center text-muted-foreground p-6 space-y-2">
-                  <Sparkles className="h-8 w-8 opacity-30" />
                   <div className="text-sm font-medium text-foreground">Chưa có bản nháp kế hoạch</div>
                   <p className="text-xs max-w-sm">
                     Hãy gửi tài liệu hoặc yêu cầu ở cột bên trái. Bản nháp chi tiết từng thẻ sẽ hiện ở đây để bạn kiểm tra và tinh chỉnh trước khi chốt tạo.

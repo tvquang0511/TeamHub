@@ -258,7 +258,7 @@ const PRESETS = [
   },
 ];
 
-const AI_PROVIDERS = ["DeepSeek", "Gemini", "Groq", "Together", "OpenAI", "OpenRouter"];
+const AI_PROVIDERS = ["FIT-AI", "DeepSeek", "Gemini", "Groq", "Together", "OpenAI", "OpenRouter"];
 
 /* ------------------------------------------------------------------ */
 /* Page                                                                */
@@ -569,15 +569,40 @@ export const LandingPage: React.FC = () => {
       {/* AI (overlap composition) */}
       <section id="ai" className="mx-auto max-w-7xl px-5 py-24 sm:px-8 md:py-32">
         <Reveal>
-          <H2>Một cú bấm, ra checklist hành động.</H2>
+          <H2>AI Board Agent & phân rã đầu việc.</H2>
           <div className="mt-5">
             <Lead>
-              AI đọc tiêu đề và mô tả thẻ để sinh các bước thực hiện bằng Tiếng Việt, tự chuyển nhà cung cấp khi một bên hết hạn mức.
+              Dán tài liệu lộ trình hoặc mô tả tự do — Agent tự đọc ngữ cảnh bảng qua 8 công cụ, lập bản nháp thẻ kèm checklist và chờ bạn duyệt chốt trước khi tạo đồng loạt. Trên từng thẻ, một cú bấm tách ngay checklist hành động.
             </Lead>
           </div>
         </Reveal>
 
-        <Reveal delay={120} className="relative mt-14">
+        <Reveal delay={80} className="mt-10 grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {[
+            {
+              title: "ReAct Harness & 8 Tools",
+              desc: "Tự đọc cột, chủ đề, nhãn và tìm thẻ trùng trên bảng trước khi đề xuất bản nháp.",
+            },
+            {
+              title: "Human-in-the-Loop & Trace",
+              desc: "Xem rõ từng bước suy luận, chat chỉnh sửa nhiều vòng và chỉ ghi DB khi bạn bấm Chốt.",
+            },
+            {
+              title: "Atomic Batch Commit",
+              desc: "Tạo đồng loạt hàng chục thẻ, checklist, chủ đề và bình luận mẫu trong một transaction.",
+            },
+          ].map((item) => (
+            <div
+              key={item.title}
+              className="rounded-xl border border-white/10 bg-zinc-900/50 p-4 backdrop-blur-sm"
+            >
+              <p className="text-sm font-semibold text-white">{item.title}</p>
+              <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">{item.desc}</p>
+            </div>
+          ))}
+        </Reveal>
+
+        <Reveal delay={120} className="relative mt-10">
           <div className="max-w-4xl">
             <Frame src="/landing/ai-breakdown.png" alt="Checklist được AI phân rã từ một thẻ công việc" />
           </div>

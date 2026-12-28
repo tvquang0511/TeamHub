@@ -1,4 +1,4 @@
-# TeamHub — Enterprise Realtime Kanban, Sprints, Custom RBAC, Weekly Analytics & AI Breakdown
+# TeamHub — Enterprise Realtime Kanban, Sprints, Custom RBAC, Weekly Analytics & AI Board Agent
 
 <p align="center">
   <img src="docs/assets/teamhub-banner.svg" alt="TeamHub Enterprise Realtime Kanban Banner" width="100%" />
@@ -23,7 +23,7 @@
   <img src="https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker" />
 </p>
 
-> **TeamHub** là nền tảng quản lý dự án & công việc Kanban doanh nghiệp chuẩn Trello được xây dựng theo kiến trúc **Decoupled Services** hiện đại: Tích hợp **AI Sub-task Breakdown**, **Phân quyền RBAC 2 tầng tùy chỉnh theo từng Workspace**, **Quản lý Sprint & Rollover**, **Chủ đề (Topics) đổi màu nền thẻ thông minh**, **Thống kê hiệu suất theo tuần (Giờ thực & Task)**, **Realtime Socket.IO 2 chiều**, **Box Chat theo Board**, **Hàng đợi ngầm BullMQ + Standalone Worker**, và **Backup / Restore Board JSON**.
+> **TeamHub** là nền tảng quản lý dự án & công việc Kanban doanh nghiệp chuẩn Trello được xây dựng theo kiến trúc **Decoupled Services** hiện đại: Tích hợp **AI Board Agent (ReAct Harness + Human-in-the-Loop)**, **AI Sub-task Breakdown**, **Phân quyền RBAC 2 tầng tùy chỉnh theo từng Workspace**, **Quản lý Sprint & Rollover**, **Chủ đề (Topics) đổi màu nền thẻ thông minh**, **Thống kê hiệu suất theo tuần (Giờ thực & Task)**, **Realtime Socket.IO 2 chiều**, **Box Chat theo Board**, **Hàng đợi ngầm BullMQ + Standalone Worker**, và **Backup / Restore Board JSON**.
 
 ---
 
@@ -242,9 +242,14 @@ flowchart TD
 
 ![Card Detail & Time Tracking](docs/assets/screenshots/card.png)
 
-#### 3.2. AI Sub-task Breakdown Engine (Multi-Provider Fallback)
-- Tự động đọc Tiêu đề & Mô tả của thẻ công việc để phân rã thành **3–5 đầu việc con (Checklist items)** thực tế, sẵn sàng thực hiện bằng Tiếng Việt chỉ trong 1 click.
-- **Cơ chế Fallback đa nhà cung cấp**: Tự động xoay vòng qua chuỗi AI Provider (`DeepSeek -> Gemini -> Groq -> Together -> OpenAI -> OpenRouter`) — nếu một provider hết hạn mức hoặc lỗi, hệ thống tự chuyển sang provider tiếp theo không gián đoạn.
+#### 3.2. AI Board Agent (Human-in-the-Loop) & AI Sub-task Breakdown
+- **Interactive AI Board Agent (ReAct Harness + 8 Tools)**:
+  - Kiến trúc Agent 4 thành phần (**Goal, Tools, Loop, Termination**) đi kèm **Working Memory Scratchpad**, **Session Store (Redis + Memory)** và **Self-Correction Loop**.
+  - Cho phép dán tài liệu lộ trình Markdown dài hoặc nhập yêu cầu tự do để tự động tạo đồng loạt Cards kèm Topic, Labels, Description, Checklists, Deliverables và Comment mẫu — đồng thời hỗ trợ hỏi đáp tra cứu trực tiếp trạng thái Board (thẻ quá hạn, tiến độ, chống trùng thẻ).
+  - **Human Approval Gate & Execution Trace**: Người dùng xem trực tiếp quá trình suy luận (`Thought -> Tool Call -> Observation`), chat yêu cầu chỉnh sửa hoặc sửa tay trên bản nháp, và chỉ ghi vào Database (batch `createMany` trong 1 Prisma `$transaction`, `< 400ms`) sau khi bấm **Chốt**.
+  - Xem báo cáo kiến trúc chi tiết tại [docs/ai-agent-architecture.md](docs/ai-agent-architecture.md).
+- **AI Sub-task Breakdown Engine**: Tự động đọc Tiêu đề & Mô tả của từng thẻ công việc để phân rã thành **3–5 đầu việc con (Checklist items)** sẵn sàng thực hiện bằng Tiếng Việt chỉ trong 1 click.
+- **Cơ chế Fallback đa nhà cung cấp**: Tự động định tuyến ưu tiên và xoay vòng qua 7 AI Provider (`FIT-AI Qwen-27B -> DeepSeek -> Gemini -> Groq -> Together -> OpenAI -> OpenRouter`) — nếu một provider hết hạn mức hoặc lỗi, hệ thống tự chuyển sang provider tiếp theo không gián đoạn.
 
 ![AI Sub-task Breakdown](docs/assets/screenshots/ai-breakdown.png)
 

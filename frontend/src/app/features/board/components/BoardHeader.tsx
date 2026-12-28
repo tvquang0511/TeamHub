@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "../../../components/ui/button";
-import { ArrowLeft, Users, Lock, Unlock, Palette, Tag, BarChart3, LayoutGrid, Calendar as CalendarIcon, Table as TableIcon, History, Download, MoreVertical, FolderKanban, Zap, ChevronDown, SlidersHorizontal, X, Check, MessageCircle } from "lucide-react";
+import { ArrowLeft, Users, Lock, Unlock, Palette, Tag, BarChart3, LayoutGrid, Calendar as CalendarIcon, Table as TableIcon, History, Download, MoreVertical, FolderKanban, Zap, ChevronDown, SlidersHorizontal, X, Check, MessageCircle, Sparkles } from "lucide-react";
 import { BoardMembersDialog } from "./BoardMembersDialog";
 import { BoardBackgroundDialog } from "./BoardBackgroundDialog";
 import { BoardActivityDialog } from "./BoardActivityDialog";
@@ -32,6 +32,7 @@ interface BoardHeaderProps {
   onOpenFilterDialog?: () => void;
   onClearFilters?: () => void;
   onOpenChat?: () => void;
+  onOpenAiAgent?: () => void;
 }
 
 export const BoardHeader: React.FC<BoardHeaderProps> = ({
@@ -44,6 +45,7 @@ export const BoardHeader: React.FC<BoardHeaderProps> = ({
   onOpenFilterDialog,
   onClearFilters,
   onOpenChat,
+  onOpenAiAgent,
 }) => {
   const navigate = useNavigate();
   const [isMembersOpen, setIsMembersOpen] = useState(false);
@@ -361,6 +363,12 @@ export const BoardHeader: React.FC<BoardHeaderProps> = ({
                   <Users className="mr-2 h-4 w-4" />
                   Thành viên
                 </DropdownMenuItem>
+                {onOpenAiAgent ? (
+                  <DropdownMenuItem onClick={onOpenAiAgent}>
+                    <Sparkles className="mr-2 h-4 w-4 text-primary" />
+                    AI Tạo thẻ
+                  </DropdownMenuItem>
+                ) : null}
                 <DropdownMenuItem
                   onClick={() => {
                     if (!canUpdateBoardSettings) {
@@ -424,6 +432,18 @@ export const BoardHeader: React.FC<BoardHeaderProps> = ({
 
           {/* Desktop Inline Actions (>= xl) */}
           <div className="hidden xl:flex items-center gap-1.5">
+            {onOpenAiAgent ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={onOpenAiAgent}
+                title="AI Agent tạo đồng loạt thẻ từ tài liệu hoặc yêu cầu"
+                className="h-8 px-2.5 text-xs"
+              >
+                <Sparkles className="mr-1.5 h-3.5 w-3.5 text-primary" />
+                AI Agent
+              </Button>
+            ) : null}
             <Button
               variant="secondary"
               size="sm"

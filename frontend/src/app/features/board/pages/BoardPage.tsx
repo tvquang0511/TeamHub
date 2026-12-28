@@ -8,6 +8,7 @@ import { boardBackgroundToCss } from "../../../api/boards.api";
 import { listsApi } from "../../../api/lists.api";
 import { BoardHeader, type ViewMode } from "../components/BoardHeader";
 import { BoardSprintDialog } from "../components/BoardSprintDialog";
+import { BoardAiAgentDialog } from "../components/BoardAiAgentDialog";
 import type { BoardFilterState } from "../components/BoardFilterBar";
 import { BoardFilterDialog } from "../components/BoardFilterDialog";
 import { BoardTimelineView } from "../components/BoardTimelineView";
@@ -39,6 +40,7 @@ export const BoardPage: React.FC = () => {
     mode: "create",
   });
   const [filterDialogOpen, setFilterDialogOpen] = useState(false);
+  const [aiAgentOpen, setAiAgentOpen] = useState(false);
   const [activeMobileListId, setActiveMobileListId] = useState<string | null>(null);
   const mobileKanbanRef = React.useRef<HTMLDivElement | null>(null);
 
@@ -380,6 +382,7 @@ export const BoardPage: React.FC = () => {
           onOpenFilterDialog={() => setFilterDialogOpen(true)}
           onClearFilters={clearAllFilters}
           onOpenChat={() => setChatOpen(true)}
+          onOpenAiAgent={canWriteBoard ? () => setAiAgentOpen(true) : undefined}
         />
 
         {viewMode === "kanban" ? (
@@ -530,6 +533,12 @@ export const BoardPage: React.FC = () => {
           board={boardDetail}
           filters={filters}
           onFilterChange={setFilters}
+        />
+        <BoardAiAgentDialog
+          open={aiAgentOpen}
+          onOpenChange={setAiAgentOpen}
+          board={boardDetail}
+          defaultSprintId={sprintIdForNewCard}
         />
       </div>
     </DndProvider>

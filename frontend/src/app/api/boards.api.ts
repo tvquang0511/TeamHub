@@ -369,4 +369,93 @@ export const boardsApi = {
     });
     return response.data.board;
   },
+
+  // AI Board Agent (Human-in-the-Loop Bulk Card Builder)
+  aiAgentTurn: async (
+    boardId: string,
+    payload: {
+      message: string;
+      defaultListId?: string;
+      sprintId?: string | null;
+      currentPlan?: BulkCardPlan | null;
+      history?: Array<{ role: "user" | "assistant"; content: string }>;
+      forceAi?: boolean;
+    },
+  ): Promise<AiAgentTurnResponse> => {
+    const response = await httpClient.post<AiAgentTurnResponse>(
+      `/boards/${boardId}/ai/agent-turn`,
+      payload,
+    );
+    return response.data;
+  },
+
+  aiExecuteCards: async (
+    boardId: string,
+    plan: BulkCardPlan,
+  ): Promise<AiExecuteCardsResponse> => {
+    const response = await httpClient.post<AiExecuteCardsResponse>(
+      `/boards/${boardId}/ai/execute-cards`,
+      { plan },
+    );
+    return response.data;
+  },
 };
+
+export interface AiPlannedTag {
+  name: string;
+  color: string;
+  status: "existing" | "unarchive" | "new";
+}
+
+export interface AiDraftChecklistItem {
+  title: string;
+  isDone: boolean;
+}
+
+export interface AiDraftChecklist {
+  title: string;
+  items: AiDraftChecklistItem[];
+}
+
+export interface AiDraftCard {
+  tempId: string;
+  selected: boolean;
+  title: string;
+  description: string;
+  listId: string;
+  topicName: string | null;
+  labelNames: string[];
+  checklists: AiDraftChecklist[];
+  initialComment: string | null;
+}
+
+export interface BulkCardPlan {
+  defaultListId: string;
+  sprintId: string | null;
+  topics: AiPlannedTag[];
+  labels: AiPlannedTag[];
+  cards: AiDraftCard[];
+}
+
+export interface AiAgentCheck {
+  level: "ok" | "info" | "warning";
+  message: string;
+}
+
+export interface AiAgentTurnResponse {
+  assistantMessage: string;
+  diffSummary: string[];
+  checks: AiAgentCheck[];
+  plan: BulkCardPlan;
+  modeUsed: "markdown" | "ai";
+  provider?: string;
+}
+
+export interface AiExecuteCardsResponse {
+  createdCardsCount: number;
+  createdTopicsCount: number;
+  createdLabelsCount: number;
+  createdChecklistItemsCount: number;
+  createdCommentsCount: number;
+  cardIds: string[];
+}

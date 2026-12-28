@@ -14,12 +14,15 @@ import {
   Send,
   Sparkles,
   Trash2,
+  Wrench,
 } from "lucide-react";
 import { toast } from "sonner";
 
 import {
   boardsApi,
   type AiAgentCheck,
+  type AiAgentStepTrace,
+  type AiAgentStopReason,
   type AiDraftCard,
   type BulkCardPlan,
 } from "../../../api/boards.api";
@@ -50,9 +53,20 @@ interface ChatMsg {
   displayPreview?: string;
   diffSummary?: string[];
   checks?: AiAgentCheck[];
-  modeUsed?: "markdown" | "ai";
+  trace?: AiAgentStepTrace[];
+  stopReason?: AiAgentStopReason;
   provider?: string;
 }
+
+const STOP_REASON_BADGE: Record<AiAgentStopReason, { label: string; cls: string }> = {
+  AWAITING_HUMAN_APPROVAL: { label: "Chờ bạn chốt", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+  ANSWERED: { label: "Đã trả lời", cls: "bg-blue-50 text-blue-700 border-blue-200" },
+  NEED_CLARIFICATION: { label: "Cần làm rõ", cls: "bg-amber-50 text-amber-700 border-amber-200" },
+  MAX_STEPS_REACHED: { label: "Đạt giới hạn bước", cls: "bg-amber-50 text-amber-700 border-amber-200" },
+  TIMEOUT: { label: "Hết thời gian", cls: "bg-rose-50 text-rose-700 border-rose-200" },
+  PROVIDER_BUDGET_EXCEEDED: { label: "Hết hạn mức AI", cls: "bg-rose-50 text-rose-700 border-rose-200" },
+  FAILED: { label: "Lỗi", cls: "bg-rose-50 text-rose-700 border-rose-200" },
+};
 
 interface BoardAiAgentDialogProps {
   open: boolean;
@@ -78,10 +92,12 @@ export const BoardAiAgentDialog: React.FC<BoardAiAgentDialogProps> = ({
 
   const [defaultListId, setDefaultListId] = useState<string>(() => sortedLists[0]?.id ?? "");
   const [sprintId, setSprintId] = useState<string | null>(defaultSprintId);
+  const [sessionId, setSessionId] = useState<string | undefined>(undefined);
   const [inputText, setInputText] = useState("");
   const [messages, setMessages] = useState<ChatMsg[]>([]);
   const [plan, setPlan] = useState<BulkCardPlan | null>(null);
   const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>({});
+  const [expandedTraces, setExpandedTraces] = useState<Record<string, boolean>>({});
   const [mobileTab, setMobileTab] = useState<"chat" | "plan">("chat");
 
   const effectiveDefaultListId =
@@ -90,8 +106,9 @@ export const BoardAiAgentDialog: React.FC<BoardAiAgentDialogProps> = ({
       : sortedLists[0]?.id ?? "";
 
   const agentTurnMutation = useMutation({
-    mutationFn: (vars: { message: string; forceAi?: boolean }) =>
+    mutationFn: (vars: { message: string }) =>
       boardsApi.aiAgentTurn(board.id, {
+        sessionId,
         message: vars.message,
         defaultListId: effectiveDefaultListId || undefined,
         sprintId,
@@ -100,10 +117,13 @@ export const BoardAiAgentDialog: React.FC<BoardAiAgentDialogProps> = ({
           role: m.role,
           content: m.content.slice(0, 3500),
         })),
-        forceAi: vars.forceAi,
       }),
     onSuccess: (res) => {
-      setPlan(res.plan);
+      setSessionId(res.sessionId);
+      const hadPlan = Boolean(plan);
+      if (res.plan) {
+        setPlan(res.plan);
+      }
       setMessages((prev) => [
         ...prev,
         {
@@ -112,12 +132,12 @@ export const BoardAiAgentDialog: React.FC<BoardAiAgentDialogProps> = ({
           content: res.assistantMessage,
           diffSummary: res.diffSummary,
           checks: res.checks,
-          modeUsed: res.modeUsed,
+          trace: res.trace,
+          stopReason: res.stopReason,
           provider: res.provider,
         },
       ]);
-      // On mobile, switch to plan tab right after first plan generation
-      if (!plan) {
+      if (!hadPlan && res.plan && res.stopReason === "AWAITING_HUMAN_APPROVAL") {
         setMobileTab("plan");
       }
     },
@@ -127,7 +147,7 @@ export const BoardAiAgentDialog: React.FC<BoardAiAgentDialogProps> = ({
   });
 
   const executeMutation = useMutation({
-    mutationFn: (approvedPlan: BulkCardPlan) => boardsApi.aiExecuteCards(board.id, approvedPlan),
+    mutationFn: (approvedPlan: BulkCardPlan) => boardsApi.aiExecuteCards(board.id, approvedPlan, sessionId),
     onSuccess: async (res) => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["board", board.id, "detail"] }),
@@ -148,15 +168,17 @@ export const BoardAiAgentDialog: React.FC<BoardAiAgentDialogProps> = ({
   });
 
   const resetAndClose = () => {
+    setSessionId(undefined);
     setInputText("");
     setMessages([]);
     setPlan(null);
     setExpandedCards({});
+    setExpandedTraces({});
     setMobileTab("chat");
     onOpenChange(false);
   };
 
-  const handleSend = (customMessage?: string, forceAi?: boolean) => {
+  const handleSend = (customMessage?: string) => {
     const text = (customMessage ?? inputText).trim();
     if (!text || agentTurnMutation.isPending) return;
 
@@ -173,7 +195,7 @@ export const BoardAiAgentDialog: React.FC<BoardAiAgentDialogProps> = ({
       },
     ]);
     if (!customMessage) setInputText("");
-    agentTurnMutation.mutate({ message: text, forceAi });
+    agentTurnMutation.mutate({ message: text });
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -224,7 +246,10 @@ export const BoardAiAgentDialog: React.FC<BoardAiAgentDialogProps> = ({
         "Viết gọn lại phần mô tả của các thẻ",
         sortedLists[1] ? `Chuyển thẻ đầu tiên sang cột ${sortedLists[1].name}` : "Bỏ phần Comment template",
       ]
-    : [];
+    : [
+        "Kiểm tra các thẻ đang quá hạn trên bảng",
+        "Tóm tắt tình hình hiện tại của Board",
+      ];
 
   return (
     <Dialog
@@ -251,19 +276,21 @@ export const BoardAiAgentDialog: React.FC<BoardAiAgentDialogProps> = ({
                 </DialogDescription>
               </div>
             </div>
-            {plan ? (
+            {plan || messages.length > 0 ? (
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
                 className="h-7 text-xs shrink-0 hidden sm:inline-flex"
                 onClick={() => {
+                  setSessionId(undefined);
                   setPlan(null);
                   setMessages([]);
                   setExpandedCards({});
+                  setExpandedTraces({});
                 }}
               >
-                Làm lại từ đầu
+                Phiên mới
               </Button>
             ) : null}
           </div>
@@ -336,15 +363,75 @@ export const BoardAiAgentDialog: React.FC<BoardAiAgentDialogProps> = ({
                       }`}
                     >
                       {m.role === "assistant" ? (
-                        <div className="flex items-center gap-1.5 mb-1 text-[11px] font-semibold text-primary">
+                        <div className="flex flex-wrap items-center gap-1.5 mb-1.5 text-[11px] font-semibold text-primary">
                           <Bot className="h-3.5 w-3.5" />
                           <span>Board Agent</span>
-                          {m.modeUsed ? (
+                          {m.provider ? (
                             <span className="rounded bg-primary/10 px-1.5 py-0 text-[10px] font-medium">
-                              {m.modeUsed === "markdown"
-                                ? "Parse nguyên văn"
-                                : `AI · ${m.provider || "auto"}`}
+                              {m.provider}
                             </span>
+                          ) : null}
+                          {m.stopReason ? (
+                            <span
+                              className={`rounded border px-1.5 py-0 text-[10px] font-medium ${STOP_REASON_BADGE[m.stopReason].cls}`}
+                            >
+                              {STOP_REASON_BADGE[m.stopReason].label}
+                            </span>
+                          ) : null}
+                        </div>
+                      ) : null}
+
+                      {/* Collapsible Agent Execution Trace Timeline */}
+                      {m.trace && m.trace.length > 0 ? (
+                        <div className="mb-2 rounded-lg border bg-slate-50/80 text-[11px]">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedTraces((prev) => ({ ...prev, [m.id]: !prev[m.id] }))
+                            }
+                            className="w-full flex items-center justify-between px-2.5 py-1.5 text-left font-medium text-slate-700 hover:bg-slate-100/70 rounded-lg"
+                          >
+                            <span className="flex items-center gap-1.5">
+                              <Wrench className="h-3 w-3 text-primary" />
+                              Quá trình suy luận ({m.trace.length} bước ·{" "}
+                              {(
+                                m.trace.reduce((s, t) => s + t.durationMs, 0) / 1000
+                              ).toFixed(1)}
+                              s)
+                            </span>
+                            {expandedTraces[m.id] ? (
+                              <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
+                            ) : (
+                              <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" />
+                            )}
+                          </button>
+                          {expandedTraces[m.id] ? (
+                            <div className="border-t px-2.5 py-2 space-y-2">
+                              {m.trace.map((st, idx) => (
+                                <div key={idx} className="space-y-0.5 border-l-2 border-primary/30 pl-2">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="font-mono font-semibold text-slate-800">
+                                      #{st.step} {st.toolName}
+                                    </span>
+                                    <span
+                                      className={`text-[10px] ${
+                                        st.status === "ok" ? "text-emerald-600" : "text-amber-600"
+                                      }`}
+                                    >
+                                      {st.status === "ok" ? "OK" : "Tự sửa"} · {st.durationMs}ms
+                                    </span>
+                                  </div>
+                                  {st.thought ? (
+                                    <div className="text-[10px] italic text-muted-foreground">
+                                      Suy luận: {st.thought}
+                                    </div>
+                                  ) : null}
+                                  <div className="text-[10px] text-slate-600">
+                                    → {st.observationSummary}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
                           ) : null}
                         </div>
                       ) : null}

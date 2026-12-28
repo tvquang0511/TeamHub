@@ -370,16 +370,16 @@ export const boardsApi = {
     return response.data.board;
   },
 
-  // AI Board Agent (Human-in-the-Loop Bulk Card Builder)
+  // AI Board Agent (Human-in-the-Loop Bulk Card Builder + ReAct Harness)
   aiAgentTurn: async (
     boardId: string,
     payload: {
+      sessionId?: string;
       message: string;
       defaultListId?: string;
       sprintId?: string | null;
       currentPlan?: BulkCardPlan | null;
       history?: Array<{ role: "user" | "assistant"; content: string }>;
-      forceAi?: boolean;
     },
   ): Promise<AiAgentTurnResponse> => {
     const response = await httpClient.post<AiAgentTurnResponse>(
@@ -392,10 +392,11 @@ export const boardsApi = {
   aiExecuteCards: async (
     boardId: string,
     plan: BulkCardPlan,
+    sessionId?: string,
   ): Promise<AiExecuteCardsResponse> => {
     const response = await httpClient.post<AiExecuteCardsResponse>(
       `/boards/${boardId}/ai/execute-cards`,
-      { plan },
+      { plan, sessionId },
     );
     return response.data;
   },
@@ -442,12 +443,34 @@ export interface AiAgentCheck {
   message: string;
 }
 
+export type AiAgentStopReason =
+  | "AWAITING_HUMAN_APPROVAL"
+  | "ANSWERED"
+  | "NEED_CLARIFICATION"
+  | "MAX_STEPS_REACHED"
+  | "TIMEOUT"
+  | "PROVIDER_BUDGET_EXCEEDED"
+  | "FAILED";
+
+export interface AiAgentStepTrace {
+  step: number;
+  thought?: string;
+  toolName: string;
+  argsSummary: string;
+  observationSummary: string;
+  status: "ok" | "retry_error";
+  durationMs: number;
+  provider: string;
+}
+
 export interface AiAgentTurnResponse {
+  sessionId: string;
+  stopReason: AiAgentStopReason;
   assistantMessage: string;
   diffSummary: string[];
   checks: AiAgentCheck[];
-  plan: BulkCardPlan;
-  modeUsed: "markdown" | "ai";
+  trace: AiAgentStepTrace[];
+  plan: BulkCardPlan | null;
   provider?: string;
 }
 

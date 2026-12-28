@@ -155,8 +155,11 @@ const envSchema = z.object({
   BCRYPT_ROUNDS: z.coerce.number().int().min(8).max(15).default(10),
 
   // AI Services & Flexible Providers
-  AI_PROVIDER: z.enum(['auto', 'gemini', 'groq', 'openai', 'openrouter', 'deepseek', 'together']).default('auto'),
+  AI_PROVIDER: z.enum(['auto', 'fitai', 'gemini', 'groq', 'openai', 'openrouter', 'deepseek', 'together']).default('auto'),
   AI_MODEL: z.string().optional(),
+  FITAI_API_KEY: z.string().optional(),
+  FITAI_BASE_URL: z.string().default('https://api-fit.hcmus.edu.vn/v1'),
+  FITAI_MODEL: z.string().default('Qwen-27B'),
   GEMINI_API_KEY: z.string().optional(),
   GROQ_API_KEY: z.string().optional(),
   OPENAI_API_KEY: z.string().optional(),

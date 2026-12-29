@@ -424,15 +424,23 @@ export interface AiDraftCard {
   title: string;
   description: string;
   listId: string;
+  dueAt?: string | null;
   topicName: string | null;
   labelNames: string[];
   checklists: AiDraftChecklist[];
   initialComment: string | null;
 }
 
+export interface AiPlannedSprint {
+  name: string;
+  startDate: string;
+  durationWeeks: number;
+}
+
 export interface BulkCardPlan {
   defaultListId: string;
   sprintId: string | null;
+  plannedSprint?: AiPlannedSprint | null;
   topics: AiPlannedTag[];
   labels: AiPlannedTag[];
   cards: AiDraftCard[];
@@ -480,5 +488,6 @@ export interface AiExecuteCardsResponse {
   createdLabelsCount: number;
   createdChecklistItemsCount: number;
   createdCommentsCount: number;
+  createdSprintName?: string | null;
   cardIds: string[];
 }

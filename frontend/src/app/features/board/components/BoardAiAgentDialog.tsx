@@ -155,6 +155,7 @@ export const BoardAiAgentDialog: React.FC<BoardAiAgentDialogProps> = ({
       ]);
       toast.success(
         `Đã tạo ${res.createdCardsCount} thẻ (${res.createdChecklistItemsCount} mục checklist` +
+          (res.createdSprintName ? `, Sprint mới "${res.createdSprintName}"` : "") +
           (res.createdTopicsCount > 0 ? `, ${res.createdTopicsCount} chủ đề mới` : "") +
           (res.createdLabelsCount > 0 ? `, ${res.createdLabelsCount} nhãn mới` : "") +
           ")!",
@@ -241,9 +242,9 @@ export const BoardAiAgentDialog: React.FC<BoardAiAgentDialogProps> = ({
 
   const quickPrompts = plan
     ? [
+        "Rải hạn chót các thẻ trong tuần sau cho Sprint mới",
         "Bỏ thẻ tổng kết / Overall Criteria ở cuối",
         "Viết gọn lại phần mô tả của các thẻ",
-        sortedLists[1] ? `Chuyển thẻ đầu tiên sang cột ${sortedLists[1].name}` : "Bỏ phần Comment template",
       ]
     : [
         "Kiểm tra các thẻ đang quá hạn trên bảng",
@@ -632,6 +633,72 @@ export const BoardAiAgentDialog: React.FC<BoardAiAgentDialogProps> = ({
                 </div>
               ) : (
                 <>
+                  {/* Planned New Sprint Banner */}
+                  {plan.plannedSprint ? (
+                    <div className="rounded-lg border border-indigo-200 bg-indigo-50/70 p-3 space-y-2 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-indigo-900">
+                          Sẽ tạo Sprint mới & gán toàn bộ thẻ vào:
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPlan((prev) => (prev ? { ...prev, plannedSprint: null } : prev))
+                          }
+                          className="text-[11px] text-rose-600 hover:underline"
+                        >
+                          Huỷ tạo Sprint mới
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <Input
+                          value={plan.plannedSprint.name}
+                          onChange={(e) =>
+                            setPlan((prev) =>
+                              prev && prev.plannedSprint
+                                ? { ...prev, plannedSprint: { ...prev.plannedSprint, name: e.target.value } }
+                                : prev,
+                            )
+                          }
+                          placeholder="Tên Sprint..."
+                          className="h-7 text-xs bg-white"
+                        />
+                        <input
+                          type="date"
+                          value={plan.plannedSprint.startDate.slice(0, 10)}
+                          onChange={(e) =>
+                            setPlan((prev) =>
+                              prev && prev.plannedSprint
+                                ? { ...prev, plannedSprint: { ...prev.plannedSprint, startDate: e.target.value } }
+                                : prev,
+                            )
+                          }
+                          className="h-7 rounded-md border bg-white px-2 text-xs"
+                        />
+                        <Select
+                          value={String(plan.plannedSprint.durationWeeks)}
+                          onValueChange={(v) =>
+                            setPlan((prev) =>
+                              prev && prev.plannedSprint
+                                ? { ...prev, plannedSprint: { ...prev.plannedSprint, durationWeeks: Number(v) } }
+                                : prev,
+                            )
+                          }
+                        >
+                          <SelectTrigger className="h-7 text-xs bg-white">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="1">1 tuần</SelectItem>
+                            <SelectItem value="2">2 tuần</SelectItem>
+                            <SelectItem value="3">3 tuần</SelectItem>
+                            <SelectItem value="4">4 tuần</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+                  ) : null}
+
                   {/* Topics & Labels preview with inline color customization */}
                   {(plan.topics.length > 0 || plan.labels.length > 0) ? (
                     <div className="rounded-lg border bg-slate-50/70 p-3 space-y-2 text-xs">
@@ -744,7 +811,7 @@ export const BoardAiAgentDialog: React.FC<BoardAiAgentDialogProps> = ({
                                   value={card.listId}
                                   onValueChange={(val) => updateCard(card.tempId, { listId: val })}
                                 >
-                                  <SelectTrigger className="h-7 w-32 text-[11px]">
+                                  <SelectTrigger className="h-7 w-28 text-[11px]">
                                     <SelectValue />
                                   </SelectTrigger>
                                   <SelectContent>
@@ -755,6 +822,18 @@ export const BoardAiAgentDialog: React.FC<BoardAiAgentDialogProps> = ({
                                     ))}
                                   </SelectContent>
                                 </Select>
+                                <input
+                                  type="date"
+                                  value={card.dueAt ? card.dueAt.slice(0, 10) : ""}
+                                  onChange={(e) => {
+                                    const v = e.target.value;
+                                    updateCard(card.tempId, {
+                                      dueAt: v ? new Date(`${v}T17:00:00`).toISOString() : null,
+                                    });
+                                  }}
+                                  className="h-7 w-32 rounded-md border bg-white px-1.5 text-[11px]"
+                                  title="Ngày hạn chót (hiển thị trên Lịch & Timeline)"
+                                />
                               </div>
 
                               <div className="flex flex-wrap items-center gap-1.5 text-[11px]">

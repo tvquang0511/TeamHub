@@ -5,9 +5,11 @@ import {
   type AgentCheck,
   type BoardTagSummary,
   type BulkCardPlan,
+  type PlannedSprint,
   type RawDraftCardInput,
   bulkCardPlanSchema,
   parseMarkdownToRawCards,
+  plannedSprintSchema,
   reconcilePlanWithBoard,
 } from "../boardAiAgent.parser";
 
@@ -15,7 +17,7 @@ export interface BoardSnapshot {
   lists: Array<{ id: string; name: string; cardCount: number }>;
   topics: BoardTagSummary[];
   labels: BoardTagSummary[];
-  sprints: Array<{ id: string; name: string; status: string }>;
+  sprints: Array<{ id: string; name: string; status: string; startDate?: string; endDate?: string }>;
   members: Array<{ userId: string; displayName: string; role: string }>;
 }
 
@@ -108,11 +110,17 @@ export const defaultBoardAgentDataAdapter: BoardAgentDataAdapter = {
 
 function summarizeDraftPlan(plan: BulkCardPlan, snapshot: BoardSnapshot): string {
   const listNameById = new Map(snapshot.lists.map((l) => [l.id, l.name]));
+  const sprintLine = plan.plannedSprint
+    ? `PlannedSprint: NEW "${plan.plannedSprint.name}" (start=${plan.plannedSprint.startDate}, ${plan.plannedSprint.durationWeeks}w)`
+    : plan.sprintId
+      ? `SprintId: ${plan.sprintId}`
+      : "Sprint: none";
   const lines = plan.cards.map((c, idx) => {
     const items = c.checklists.reduce((s, cl) => s + cl.items.length, 0);
-    return `#${idx + 1} [${c.selected ? "x" : " "}] "${c.title}" | list=${listNameById.get(c.listId) ?? c.listId} | topic=${c.topicName ?? "none"} | labels=[${c.labelNames.join(", ")}] | checklists=${items}`;
+    const dueStr = c.dueAt ? c.dueAt.slice(0, 10) : "none";
+    return `#${idx + 1} [${c.selected ? "x" : " "}] "${c.title}" | list=${listNameById.get(c.listId) ?? c.listId} | due=${dueStr} | topic=${c.topicName ?? "none"} | labels=[${c.labelNames.join(", ")}] | checklists=${items}`;
   });
-  return `DraftPlan (${plan.cards.length} cards):\n${lines.join("\n")}`;
+  return `DraftPlan (${plan.cards.length} cards, ${sprintLine}):\n${lines.join("\n")}`;
 }
 
 export function createBoardAgentTools(
@@ -275,6 +283,7 @@ export function createBoardAgentTools(
     title: z.string().min(1).max(200),
     description: z.string().max(4800).optional().default(""),
     listId: z.string().optional(),
+    dueAt: z.string().nullable().optional(),
     topicName: z.string().nullable().optional(),
     labelNames: z.array(z.string()).max(5).optional().default([]),
     checklists: z
@@ -292,18 +301,31 @@ export function createBoardAgentTools(
 
   const proposeSchema = z.object({
     cards: z.array(cardInputSchema).min(1).max(30),
+    sprintId: z.string().uuid().nullable().optional(),
+    plannedSprint: plannedSprintSchema.nullable().optional(),
   });
 
   const proposeDraftCardsTool: AgentTool<z.infer<typeof proposeSchema>, BoardAgentScratchpad> = {
     name: "propose_draft_cards",
     description:
-      "Tạo mới toàn bộ danh sách thẻ dự kiến vào bộ nhớ draftPlan (dùng khi người dùng đưa mô tả tự do hoặc yêu cầu lên kế hoạch mới).",
+      "Tạo mới toàn bộ danh sách thẻ dự kiến vào bộ nhớ draftPlan (hỗ trợ đặt ngày hạn chót dueAt dạng YYYY-MM-DD cho từng thẻ và tùy chọn tạo Sprint mới plannedSprint).",
     access: "draft",
     parametersSchema: proposeSchema,
     jsonSchema: {
       type: "object",
       required: ["cards"],
       properties: {
+        sprintId: { type: ["string", "null"], description: "UUID Sprint có sẵn (nếu không tạo Sprint mới)" },
+        plannedSprint: {
+          type: ["object", "null"],
+          description: "Đề xuất tạo Sprint mới nếu người dùng muốn tạo thẻ cho Sprint sau chưa tồn tại",
+          properties: {
+            name: { type: "string", description: "Tên Sprint mới (vd: Sprint 2)" },
+            startDate: { type: "string", description: "Ngày bắt đầu dạng YYYY-MM-DD" },
+            durationWeeks: { type: "integer", description: "Số tuần (1-4)" },
+          },
+          required: ["name", "startDate"],
+        },
         cards: {
           type: "array",
           items: {
@@ -313,6 +335,7 @@ export function createBoardAgentTools(
               title: { type: "string" },
               description: { type: "string" },
               listId: { type: "string" },
+              dueAt: { type: ["string", "null"], description: "Ngày hạn chót dạng YYYY-MM-DD hoặc ISO datetime" },
               topicName: { type: ["string", "null"] },
               labelNames: { type: "array", items: { type: "string" } },
               checklists: {
@@ -333,13 +356,20 @@ export function createBoardAgentTools(
       },
     },
     execute: async (args, { scratchpad }) => {
+      const nextSprintId = args.plannedSprint
+        ? null
+        : args.sprintId !== undefined
+          ? args.sprintId
+          : scratchpad.sprintId;
+      scratchpad.sprintId = nextSprintId;
       const { plan, checks } = reconcilePlanWithBoard({
         rawCards: args.cards as RawDraftCardInput[],
         boardLists: scratchpad.boardSnapshot.lists,
         boardTopics: scratchpad.boardSnapshot.topics,
         boardLabels: scratchpad.boardSnapshot.labels,
         defaultListId: scratchpad.defaultListId,
-        sprintId: scratchpad.sprintId,
+        sprintId: nextSprintId,
+        plannedSprint: (args.plannedSprint ?? null) as PlannedSprint | null,
       });
       scratchpad.draftPlan = plan;
       scratchpad.checks = checks;
@@ -361,6 +391,7 @@ export function createBoardAgentTools(
           title: z.string().min(1).max(200).optional(),
           description: z.string().max(4800).optional(),
           listId: z.string().optional(),
+          dueAt: z.string().nullable().optional(),
           topicName: z.string().nullable().optional(),
           labelNames: z.array(z.string()).max(5).optional(),
           initialComment: z.string().max(4000).nullable().optional(),
@@ -370,12 +401,13 @@ export function createBoardAgentTools(
     addCards: z.array(cardInputSchema).optional(),
     setDefaultListId: z.string().uuid().optional(),
     setSprintId: z.string().uuid().nullable().optional(),
+    setPlannedSprint: plannedSprintSchema.nullable().optional(),
   });
 
   const modifyDraftCardsTool: AgentTool<z.infer<typeof modifySchema>, BoardAgentScratchpad> = {
     name: "modify_draft_cards",
     description:
-      "Chỉnh sửa trực tiếp từng thẻ trong bản nháp hiện có theo số thứ tự (index bắt đầu từ 1): xóa thẻ, đổi cột, đổi topic/label, sửa tiêu đề/mô tả hoặc thêm thẻ mới mà không làm mất dữ liệu thẻ khác.",
+      "Chỉnh sửa trực tiếp từng thẻ trong bản nháp hiện có theo số thứ tự (index bắt đầu từ 1): xóa thẻ, đổi cột, đặt/đổi hạn chót dueAt (YYYY-MM-DD), đổi topic/label, sửa tiêu đề/mô tả, thêm thẻ mới hoặc đặt Sprint có sẵn / tạo Sprint mới (setPlannedSprint).",
     access: "draft",
     parametersSchema: modifySchema,
     jsonSchema: {
@@ -393,6 +425,7 @@ export function createBoardAgentTools(
               title: { type: "string" },
               description: { type: "string" },
               listId: { type: "string" },
+              dueAt: { type: ["string", "null"], description: "Ngày hạn chót dạng YYYY-MM-DD hoặc null để xóa hạn" },
               topicName: { type: ["string", "null"] },
               labelNames: { type: "array", items: { type: "string" } },
               initialComment: { type: ["string", "null"] },
@@ -402,6 +435,16 @@ export function createBoardAgentTools(
         addCards: { type: "array", items: { type: "object" } },
         setDefaultListId: { type: "string" },
         setSprintId: { type: ["string", "null"] },
+        setPlannedSprint: {
+          type: ["object", "null"],
+          description: "Đề xuất tạo Sprint mới (vd: Sprint sau) và gán các thẻ vào Sprint này",
+          properties: {
+            name: { type: "string" },
+            startDate: { type: "string", description: "YYYY-MM-DD" },
+            durationWeeks: { type: "integer" },
+          },
+          required: ["name", "startDate"],
+        },
       },
     },
     execute: async (args, { scratchpad }) => {
@@ -431,6 +474,7 @@ export function createBoardAgentTools(
             ...(p.title !== undefined ? { title: p.title } : {}),
             ...(p.description !== undefined ? { description: p.description } : {}),
             ...(p.listId !== undefined ? { listId: p.listId } : {}),
+            ...(p.dueAt !== undefined ? { dueAt: p.dueAt } : {}),
             ...(p.topicName !== undefined ? { topicName: p.topicName } : {}),
             ...(p.labelNames !== undefined ? { labelNames: p.labelNames } : {}),
             ...(p.initialComment !== undefined ? { initialComment: p.initialComment } : {}),
@@ -448,7 +492,17 @@ export function createBoardAgentTools(
       }
 
       const nextDefaultListId = args.setDefaultListId ?? scratchpad.defaultListId;
-      const nextSprintId = args.setSprintId !== undefined ? args.setSprintId : scratchpad.sprintId;
+      const nextPlannedSprint =
+        args.setPlannedSprint !== undefined
+          ? args.setPlannedSprint
+          : args.setSprintId !== undefined
+            ? null
+            : scratchpad.draftPlan.plannedSprint ?? null;
+      const nextSprintId = nextPlannedSprint
+        ? null
+        : args.setSprintId !== undefined
+          ? args.setSprintId
+          : scratchpad.sprintId;
       scratchpad.defaultListId = nextDefaultListId;
       scratchpad.sprintId = nextSprintId;
 
@@ -459,6 +513,7 @@ export function createBoardAgentTools(
         boardLabels: scratchpad.boardSnapshot.labels,
         defaultListId: nextDefaultListId,
         sprintId: nextSprintId,
+        plannedSprint: nextPlannedSprint as PlannedSprint | null,
         existingTopicColors,
         existingLabelColors,
       });

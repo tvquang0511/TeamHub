@@ -30,10 +30,17 @@ export const draftCardSchema = z.object({
   title: z.string().trim().min(1).max(200),
   description: z.string().max(4800).default(""),
   listId: z.string().uuid(),
+  dueAt: z.string().nullable().optional().default(null),
   topicName: z.string().trim().max(80).nullable().default(null),
   labelNames: z.array(z.string().trim().min(1).max(80)).max(5).default([]),
   checklists: z.array(draftChecklistSchema).max(5).default([]),
   initialComment: z.string().max(4000).nullable().default(null),
+});
+
+export const plannedSprintSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  startDate: z.string().min(8).max(40),
+  durationWeeks: z.number().int().min(1).max(4).default(1),
 });
 
 export const plannedTagSchema = z.object({
@@ -45,6 +52,7 @@ export const plannedTagSchema = z.object({
 export const bulkCardPlanSchema = z.object({
   defaultListId: z.string().uuid(),
   sprintId: z.string().uuid().nullable().default(null),
+  plannedSprint: plannedSprintSchema.nullable().optional().default(null),
   topics: z.array(plannedTagSchema).default([]),
   labels: z.array(plannedTagSchema).default([]),
   cards: z.array(draftCardSchema).min(1).max(30),
@@ -56,9 +64,21 @@ export const agentCheckSchema = z.object({
 });
 
 export type DraftCard = z.infer<typeof draftCardSchema>;
+export type PlannedSprint = z.infer<typeof plannedSprintSchema>;
 export type PlannedTag = z.infer<typeof plannedTagSchema>;
 export type BulkCardPlan = z.infer<typeof bulkCardPlanSchema>;
 export type AgentCheck = z.infer<typeof agentCheckSchema>;
+
+export function normalizeDueAtIso(raw?: string | null): string | null {
+  if (!raw || !raw.trim()) return null;
+  const trimmed = raw.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const d = new Date(`${trimmed}T17:00:00+07:00`);
+    return Number.isNaN(d.getTime()) ? null : d.toISOString();
+  }
+  const d = new Date(trimmed);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
 
 export interface BoardTagSummary {
   id: string;
@@ -73,6 +93,7 @@ export interface RawDraftCardInput {
   title: string;
   description?: string;
   listId?: string;
+  dueAt?: string | null;
   topicName?: string | null;
   labelNames?: string[];
   checklists?: Array<{
@@ -125,6 +146,14 @@ function parseCardSection(title: string, body: string, defaultListId: string): R
   const topicMatch = body.match(/^\*\*(?:Topic|Chủ đề)\s*:\*\*\s*(.+)$/im) ?? body.match(/^(?:Topic|Chủ đề)\s*:\s*(.+)$/im);
   if (topicMatch) {
     topicName = clampStr(topicMatch[1].replace(/\*\*/g, "").trim(), 80) || null;
+  }
+
+  let dueAt: string | null = null;
+  const dueMatch =
+    body.match(/^\*\*(?:Due|Due Date|Hạn chót|Ngày hết hạn)\s*:\*\*\s*(.+)$/im) ??
+    body.match(/^(?:Due|Due Date|Hạn chót|Ngày hết hạn)\s*:\s*(.+)$/im);
+  if (dueMatch) {
+    dueAt = normalizeDueAtIso(dueMatch[1].replace(/\*\*/g, "").trim());
   }
 
   const labelsMatch = body.match(/^\*\*(?:Labels?|Nhãn)\s*:\*\*\s*(.+)$/im) ?? body.match(/^(?:Labels?|Nhãn)\s*:\s*(.+)$/im);
@@ -208,6 +237,7 @@ function parseCardSection(title: string, body: string, defaultListId: string): R
     title: clampStr(title.trim(), 200),
     description: clampStr(descParts.join("\n\n").trim(), 4800),
     listId: defaultListId,
+    dueAt,
     topicName,
     labelNames,
     checklists: checklists.slice(0, 5),
@@ -261,6 +291,7 @@ export function reconcilePlanWithBoard(params: {
   boardLabels: BoardTagSummary[];
   defaultListId: string;
   sprintId: string | null;
+  plannedSprint?: PlannedSprint | null;
   existingTopicColors?: Map<string, string>;
   existingLabelColors?: Map<string, string>;
 }): { plan: BulkCardPlan; checks: AgentCheck[] } {
@@ -271,6 +302,7 @@ export function reconcilePlanWithBoard(params: {
     boardLabels,
     defaultListId,
     sprintId,
+    plannedSprint = null,
     existingTopicColors,
     existingLabelColors,
   } = params;
@@ -369,6 +401,7 @@ export function reconcilePlanWithBoard(params: {
       title: clampStr(c.title.trim() || "Untitled Card", 200),
       description: clampStr((c.description ?? "").trim(), 4800),
       listId: targetListId,
+      dueAt: normalizeDueAtIso(c.dueAt),
       topicName,
       labelNames,
       checklists,
@@ -390,12 +423,21 @@ export function reconcilePlanWithBoard(params: {
   const unarchiveLabelsCount = labels.filter((l) => l.status === "unarchive").length;
   const missingTopicCards = cards.filter((c) => !c.topicName).length;
 
+  const scheduledCount = cards.filter((c) => Boolean(c.dueAt)).length;
+
   const checks: AgentCheck[] = [
     {
       level: "ok",
-      message: `Đã chuẩn bị ${cards.length} thẻ với tổng cộng ${totalChecklistItems} mục checklist.`,
+      message: `Đã chuẩn bị ${cards.length} thẻ với tổng cộng ${totalChecklistItems} mục checklist${scheduledCount > 0 ? ` (${scheduledCount} thẻ đã lên lịch hạn chót)` : ""}.`,
     },
   ];
+
+  if (plannedSprint) {
+    checks.push({
+      level: "info",
+      message: `Sẽ tạo Sprint mới "${plannedSprint.name}" (bắt đầu ${plannedSprint.startDate.slice(0, 10)}, ${plannedSprint.durationWeeks} tuần) và gán các thẻ vào Sprint này.`,
+    });
+  }
 
   if (newTopicsCount > 0 || unarchiveTopicsCount > 0) {
     checks.push({
@@ -428,7 +470,8 @@ export function reconcilePlanWithBoard(params: {
   return {
     plan: {
       defaultListId,
-      sprintId,
+      sprintId: plannedSprint ? null : sprintId,
+      plannedSprint,
       topics,
       labels,
       cards,

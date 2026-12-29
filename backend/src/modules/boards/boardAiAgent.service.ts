@@ -79,7 +79,7 @@ export class BoardAiAgentService {
         sprints: {
           orderBy: { startDate: "desc" },
           take: 5,
-          select: { id: true, name: true, status: true },
+          select: { id: true, name: true, status: true, startDate: true, endDate: true },
         },
         members: {
           select: {
@@ -126,7 +126,13 @@ export class BoardAiAgentService {
       lists: board.lists.map((l) => ({ id: l.id, name: l.name, cardCount: l._count.cards })),
       topics: board.topics,
       labels: board.labels,
-      sprints: board.sprints,
+      sprints: board.sprints.map((s) => ({
+        id: s.id,
+        name: s.name,
+        status: s.status,
+        startDate: s.startDate.toISOString().slice(0, 10),
+        endDate: s.endDate.toISOString().slice(0, 10),
+      })),
       members: board.members.map((m) => ({
         userId: m.userId,
         displayName: m.user.displayName,
@@ -231,31 +237,42 @@ export class BoardAiAgentService {
       ],
     };
 
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const sprintsContext =
+      snapshot.sprints.length > 0
+        ? snapshot.sprints
+            .map((s) => `- ${s.name} (id: "${s.id}", ${s.startDate} → ${s.endDate}, ${s.status})`)
+            .join("\n")
+        : "(chưa có Sprint nào)";
+
     const listsContext = snapshot.lists.map((l) => `- ${l.name} (id: "${l.id}", ${l.cardCount} thẻ)`).join("\n");
     const draftSummary = session.scratchpad.draftPlan
       ? session.scratchpad.draftPlan.cards
           .map(
             (c, i) =>
-              `#${i + 1} [${c.selected ? "x" : " "}] "${c.title}" (listId=${c.listId}, topic=${c.topicName ?? "none"}, checklists=${c.checklists.reduce((s, cl) => s + cl.items.length, 0)})`,
+              `#${i + 1} [${c.selected ? "x" : " "}] "${c.title}" (listId=${c.listId}, due=${c.dueAt ? c.dueAt.slice(0, 10) : "none"}, topic=${c.topicName ?? "none"}, checklists=${c.checklists.reduce((s, cl) => s + cl.items.length, 0)})`,
           )
           .join("\n")
       : "(chưa có bản nháp)";
 
     const systemPrompt = `Bạn là TeamHub Board Agent — AI Agent vận hành theo vòng lặp ReAct + Human-in-the-Loop.
 
+NGÀY HIỆN TẠI (HÔM NAY): ${todayStr}
 MỤC TIÊU (GOAL): ${goal.objective}
 BOARD HIỆN TẠI: "${board.name}"
 CÁC CỘT (LISTS):
 ${listsContext}
+CÁC SPRINT HIỆN CÓ:
+${sprintsContext}
 CỘT MẶC ĐỊNH: "${defaultListId}"
 BẢN NHÁP HIỆN TẠI TRONG WORKING MEMORY:
 ${draftSummary}
 
 NGUYÊN TẮC VẬN HÀNH:
 1. Nếu người dùng hỏi thông tin về Board (thẻ quá hạn, tiến độ, tìm thẻ...) → gọi \`get_board_overview\` / \`search_board_cards\` rồi kết thúc bằng \`reply_or_clarify(mode="answered")\`.
-2. Nếu người dùng gửi tài liệu Markdown có cấu trúc (đã nạp sẵn trong \`rawDocument\`) → BẮT BUỘC gọi \`extract_markdown_roadmap\` trước để giữ nguyên 100% checklist & mô tả (không tóm tắt bớt), sau đó gọi \`validate_draft_plan\` (kiểm tra trùng thẻ trên board) rồi gọi \`request_human_approval\`.
-3. Nếu người dùng đưa mô tả tự do để lập kế hoạch mới → gọi \`propose_draft_cards\` với đầy đủ title, description, topicName, labelNames, checklists → gọi \`validate_draft_plan\` → gọi \`request_human_approval\`.
-4. Nếu người dùng yêu cầu chỉnh sửa bản nháp hiện có → dùng \`modify_draft_cards\` sửa đúng các thẻ cần sửa (tiết kiệm token, không làm mất thẻ khác) → gọi \`request_human_approval\`.
+2. Nếu người dùng gửi tài liệu Markdown có cấu trúc (đã nạp sẵn trong \`rawDocument\`) → BẮT BUỘC gọi \`extract_markdown_roadmap\` trước để giữ nguyên 100% checklist & mô tả (không tóm tắt bớt), sau đó nếu người dùng có yêu cầu đặt ngày hạn chót hoặc Sprint mới thì gọi \`modify_draft_cards\`, gọi \`validate_draft_plan\`, rồi gọi \`request_human_approval\`.
+3. Nếu người dùng đưa mô tả tự do để lập kế hoạch mới → gọi \`propose_draft_cards\` (có thể đặt \`dueAt\` dạng YYYY-MM-DD cho từng thẻ và \`plannedSprint\` nếu cần tạo Sprint sau) → gọi \`validate_draft_plan\` → gọi \`request_human_approval\`.
+4. Nếu người dùng yêu cầu chỉnh sửa bản nháp hiện có (kể cả đặt ngày cụ thể lên Calendar hoặc tạo Sprint sau bằng \`setPlannedSprint\`) → dùng \`modify_draft_cards\` sửa đúng các thẻ cần sửa → gọi \`request_human_approval\`.
 5. Luôn giao tiếp bằng Tiếng Việt rõ ràng, súc tích. Khi gọi \`request_human_approval\`, hãy tóm tắt rõ những gì bạn kiểm tra được và hỏi người dùng xác nhận.`;
 
     const recentHistory = (session.history.length > 0 ? session.history : input.history ?? [])
@@ -332,9 +349,40 @@ NGUYÊN TẮC VẬN HÀNH:
       }
     }
 
-    if (plan.sprintId) {
+    let resolvedSprintId: string | null = plan.sprintId ?? null;
+    let newSprintRow: {
+      id: string;
+      boardId: string;
+      name: string;
+      startDate: Date;
+      endDate: Date;
+      durationWeeks: number;
+      status: "ACTIVE";
+    } | null = null;
+
+    if (plan.plannedSprint && permissions.canManageSprints) {
+      const start = new Date(`${plan.plannedSprint.startDate.slice(0, 10)}T00:00:00.000Z`);
+      if (Number.isNaN(start.getTime())) {
+        throw new ApiError(400, "SPRINT_INVALID", "Ngày bắt đầu Sprint mới không hợp lệ");
+      }
+      const durationWeeks = plan.plannedSprint.durationWeeks || 1;
+      const end = new Date(start.getTime() + (durationWeeks * 7 - 1) * 24 * 60 * 60 * 1000);
+      end.setUTCHours(23, 59, 59, 999);
+
+      const newSprintId = crypto.randomUUID();
+      newSprintRow = {
+        id: newSprintId,
+        boardId,
+        name: plan.plannedSprint.name.trim(),
+        startDate: start,
+        endDate: end,
+        durationWeeks,
+        status: "ACTIVE",
+      };
+      resolvedSprintId = newSprintId;
+    } else if (resolvedSprintId) {
       const sprint = await prisma.sprints.findUnique({
-        where: { id: plan.sprintId },
+        where: { id: resolvedSprintId },
         select: { id: true, boardId: true },
       });
       if (!sprint || sprint.boardId !== boardId) {
@@ -420,6 +468,7 @@ NGUYÊN TẮC VẬN HÀNH:
       listId: string;
       title: string;
       description: string | null;
+      dueAt: Date | null;
       position: Prisma.Decimal;
       topicId: string | null;
       sprintId: string | null;
@@ -451,14 +500,16 @@ NGUYÊN TẮC VẬN HÀNH:
 
       const topicId = c.topicName ? topicIdByLower.get(c.topicName.trim().toLowerCase()) ?? null : null;
 
+      const parsedDueAt = c.dueAt ? new Date(c.dueAt) : null;
       cardsRows.push({
         id: cardId,
         listId: c.listId,
         title: c.title.trim(),
         description: c.description.trim() || null,
+        dueAt: parsedDueAt && !Number.isNaN(parsedDueAt.getTime()) ? parsedDueAt : null,
         position: new Prisma.Decimal(nextPos),
         topicId,
-        sprintId: plan.sprintId ?? null,
+        sprintId: resolvedSprintId,
       });
 
       const seenLabelIds = new Set<string>();
@@ -511,6 +562,9 @@ NGUYÊN TẮC VẬN HÀNH:
 
     await prisma.$transaction(
       async (tx) => {
+        if (newSprintRow) {
+          await tx.sprints.create({ data: newSprintRow });
+        }
         if (topicsToUnarchiveIds.length > 0) {
           await tx.topics.updateMany({
             where: { id: { in: topicsToUnarchiveIds } },
@@ -563,6 +617,7 @@ NGUYÊN TẮC VẬN HÀNH:
       createdLabelsCount: newLabelsRows.length,
       createdChecklistItemsCount: checklistItemsRows.length,
       createdCommentsCount: commentsRows.length,
+      createdSprintName: newSprintRow?.name ?? null,
       cardIds: cardsRows.map((c) => c.id),
     };
   }

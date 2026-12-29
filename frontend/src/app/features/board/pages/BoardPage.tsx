@@ -13,6 +13,7 @@ import type { BoardFilterState } from "../components/BoardFilterBar";
 import { BoardFilterDialog } from "../components/BoardFilterDialog";
 import { BoardTimelineView } from "../components/BoardTimelineView";
 import { BoardTableView } from "../components/BoardTableView";
+import { BoardCalendarView } from "../components/BoardCalendarView";
 import { ListColumn } from "../components/ListColumn";
 import { AddListButton } from "../components/AddListButton";
 import { ScrollArea, ScrollBar } from "../../../components/ui/scroll-area";
@@ -489,12 +490,30 @@ export const BoardPage: React.FC = () => {
             </div>
           </>
         ) : viewMode === "timeline" ? (
-          <div className="flex-1 min-h-0 p-2">
-            <BoardTimelineView board={activeBoard} onCardClick={openCardModal} />
+          <div className="flex-1 min-h-0 p-1 sm:p-2">
+            <BoardTimelineView
+              board={activeBoard}
+              onCardClick={openCardModal}
+              canWrite={canWriteBoard}
+            />
+          </div>
+        ) : viewMode === "calendar" ? (
+          <div className="flex-1 min-h-0 p-1 sm:p-2">
+            <BoardCalendarView
+              board={activeBoard}
+              onCardClick={openCardModal}
+              sprintId={sprintIdForNewCard}
+              canWrite={canWriteBoard}
+            />
           </div>
         ) : (
-          <div className="flex-1 min-h-0 p-2">
-            <BoardTableView board={activeBoard} onCardClick={openCardModal} />
+          <div className="flex-1 min-h-0 p-1 sm:p-2">
+            <BoardTableView
+              board={activeBoard}
+              onCardClick={openCardModal}
+              sprintId={sprintIdForNewCard}
+              canWrite={canWriteBoard}
+            />
           </div>
         )}
 

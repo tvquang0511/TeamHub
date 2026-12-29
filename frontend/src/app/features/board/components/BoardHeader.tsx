@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "../../../components/ui/button";
-import { ArrowLeft, Users, Lock, Unlock, Palette, Tag, BarChart3, LayoutGrid, Calendar as CalendarIcon, Table as TableIcon, History, Download, MoreVertical, FolderKanban, Zap, ChevronDown, SlidersHorizontal, X, Check, MessageCircle, Sparkles } from "lucide-react";
+import { ArrowLeft, Users, Lock, Unlock, Palette, Tag, BarChart3, LayoutGrid, Calendar as CalendarIcon, CalendarDays, Table as TableIcon, History, Download, MoreVertical, FolderKanban, Zap, ChevronDown, SlidersHorizontal, X, Check, MessageCircle, Sparkles } from "lucide-react";
 import { BoardMembersDialog } from "./BoardMembersDialog";
 import { BoardBackgroundDialog } from "./BoardBackgroundDialog";
 import { BoardActivityDialog } from "./BoardActivityDialog";
@@ -20,7 +20,7 @@ import {
   DropdownMenuTrigger,
 } from "../../../components/ui/dropdown-menu";
 
-export type ViewMode = "kanban" | "timeline" | "table";
+export type ViewMode = "kanban" | "timeline" | "table" | "calendar";
 
 interface BoardHeaderProps {
   board: BoardDetail;
@@ -174,6 +174,7 @@ export const BoardHeader: React.FC<BoardHeaderProps> = ({
     kanban: { label: "Kanban", icon: <LayoutGrid className="h-4 w-4" /> },
     timeline: { label: "Timeline", icon: <CalendarIcon className="h-4 w-4" /> },
     table: { label: "Bảng", icon: <TableIcon className="h-4 w-4" /> },
+    calendar: { label: "Lịch", icon: <CalendarDays className="h-4 w-4" /> },
   };
 
   return (
@@ -244,7 +245,7 @@ export const BoardHeader: React.FC<BoardHeaderProps> = ({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-40">
-                {(["kanban", "timeline", "table"] as ViewMode[]).map((mode) => (
+                {(["kanban", "timeline", "table", "calendar"] as ViewMode[]).map((mode) => (
                   <DropdownMenuItem
                     key={mode}
                     onClick={() => onViewModeChange(mode)}

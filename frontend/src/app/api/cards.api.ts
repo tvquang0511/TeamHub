@@ -71,12 +71,13 @@ export const cardsApi = {
   },
 
   // Create card
-  create: async (data: CreateCardRequest): Promise<Card> => {
+  create: async (data: CreateCardRequest & { dueAt?: string }): Promise<Card> => {
     const response = await httpClient.post<CardEnvelope>("/cards", {
       title: data.title,
       description: data.description,
       listId: data.listId,
       sprintId: data.sprintId ?? undefined,
+      dueAt: data.dueAt ?? undefined,
     });
     return mapCard(response.data.card);
   },

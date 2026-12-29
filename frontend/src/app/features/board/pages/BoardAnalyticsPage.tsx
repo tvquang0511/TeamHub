@@ -7,6 +7,7 @@ import {
   CalendarRange,
   ChevronLeft,
   ChevronRight,
+  FolderKanban,
   Info,
   SlidersHorizontal,
   Users,
@@ -76,6 +77,7 @@ function computeWeeklyStats(
   weekMonday: Date,
   activeMembers: MemberEntry[],
   activeMemberIds: Set<string>,
+  activeTopicIds?: Set<string> | null,
 ): ComputedWeeklyStats {
   const doneCards = data?.doneCards ?? [];
   const boardTopics = data?.topics ?? [];
@@ -140,6 +142,9 @@ function computeWeeklyStats(
     const matchingAssignees = assignees.filter((id) => activeMemberIds.has(id));
     if (matchingAssignees.length === 0) continue;
 
+    const topicKey = card.topicId ?? "__no_topic__";
+    if (activeTopicIds && !activeTopicIds.has(topicKey)) continue;
+
     const doneDate = new Date(card.doneAt);
     const ymd = toYmdLocal(doneDate);
     const dayIdx = dayIndexByYmd.get(ymd);
@@ -160,7 +165,6 @@ function computeWeeklyStats(
       }
     }
 
-    const topicKey = card.topicId ?? "__no_topic__";
     let tBucket = topicBuckets.get(topicKey);
     if (!tBucket) {
       tBucket = {
@@ -334,6 +338,7 @@ const SolidPieView: React.FC<SolidPieViewProps> = ({ items, metric, emptyText })
 interface WeeklyChartRowProps {
   boardId: string;
   currentUserId?: string;
+  showTopicFilter?: boolean;
   title: (metric: MetricMode) => string;
   subtitle: (metric: MetricMode) => string;
   renderChart: (stats: ComputedWeeklyStats, metric: MetricMode) => React.ReactNode;
@@ -342,6 +347,7 @@ interface WeeklyChartRowProps {
 const WeeklyChartRow: React.FC<WeeklyChartRowProps> = ({
   boardId,
   currentUserId,
+  showTopicFilter = false,
   title,
   subtitle,
   renderChart,
@@ -349,6 +355,7 @@ const WeeklyChartRow: React.FC<WeeklyChartRowProps> = ({
   const currentMonday = useMemo(() => getMonday(new Date()), []);
   const [weekMonday, setWeekMonday] = useState<Date>(() => currentMonday);
   const [selectedMemberIds, setSelectedMemberIds] = useState<string[] | null>(null);
+  const [selectedTopicIds, setSelectedTopicIds] = useState<string[] | null>(null);
   const [metric, setMetric] = useState<MetricMode>("hours");
 
   const weekStartStr = toYmdLocal(weekMonday);
@@ -407,9 +414,54 @@ const WeeklyChartRow: React.FC<WeeklyChartRowProps> = ({
     }
   };
 
+  const allTopicEntries = useMemo(() => {
+    const topics = weeklyQuery.data?.topics ?? [];
+    const entries: MemberEntry[] = topics.map((t) => ({
+      id: t.id,
+      name: t.name,
+      color: t.color || "#64748B",
+    }));
+    const hasNoTopic = (weeklyQuery.data?.doneCards ?? []).some((c) => !c.topicId);
+    if (hasNoTopic) {
+      entries.push({ id: "__no_topic__", name: "Chưa gắn chủ đề", color: "#94A3B8" });
+    }
+    return entries;
+  }, [weeklyQuery.data]);
+
+  const activeTopicIds = useMemo(() => {
+    if (!showTopicFilter || selectedTopicIds === null) return null;
+    return new Set(selectedTopicIds);
+  }, [showTopicFilter, selectedTopicIds]);
+
+  const isAllTopicsSelected =
+    selectedTopicIds === null ||
+    (activeTopicIds !== null && activeTopicIds.size === allTopicEntries.length);
+
+  const toggleTopic = (id: string) => {
+    const currentSet =
+      selectedTopicIds === null
+        ? new Set(allTopicEntries.map((t) => t.id))
+        : new Set(selectedTopicIds);
+    if (currentSet.has(id)) currentSet.delete(id);
+    else currentSet.add(id);
+
+    if (currentSet.size === allTopicEntries.length) {
+      setSelectedTopicIds(null);
+    } else {
+      setSelectedTopicIds(Array.from(currentSet));
+    }
+  };
+
   const stats = useMemo(
-    () => computeWeeklyStats(weeklyQuery.data, weekMonday, activeMembers, activeMemberIds),
-    [weeklyQuery.data, weekMonday, activeMembers, activeMemberIds],
+    () =>
+      computeWeeklyStats(
+        weeklyQuery.data,
+        weekMonday,
+        activeMembers,
+        activeMemberIds,
+        activeTopicIds,
+      ),
+    [weeklyQuery.data, weekMonday, activeMembers, activeMemberIds, activeTopicIds],
   );
 
   return (
@@ -565,6 +617,61 @@ const WeeklyChartRow: React.FC<WeeklyChartRowProps> = ({
             </div>
           </div>
 
+          {/* Topic selector (for topic charts) */}
+          {showTopicFilter && allTopicEntries.length > 0 ? (
+            <div className="space-y-2.5">
+              <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-600">
+                <FolderKanban className="h-3.5 w-3.5" />
+                <span>Chủ đề</span>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={isAllTopicsSelected ? "default" : "outline"}
+                  className="h-7 text-xs"
+                  onClick={() => setSelectedTopicIds(null)}
+                >
+                  Tất cả
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={!isAllTopicsSelected && selectedTopicIds?.length === 0 ? "default" : "outline"}
+                  className="h-7 text-xs"
+                  onClick={() => setSelectedTopicIds([])}
+                >
+                  Bỏ chọn
+                </Button>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5 pt-1 max-h-36 overflow-y-auto">
+                {allTopicEntries.map((t) => {
+                  const checked = activeTopicIds === null || activeTopicIds.has(t.id);
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => toggleTopic(t.id)}
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition ${
+                        checked
+                          ? "border-slate-300 bg-white text-slate-900 shadow-2xs"
+                          : "border-transparent bg-slate-200/70 text-slate-400 line-through"
+                      }`}
+                    >
+                      <span
+                        className="h-2.5 w-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: t.color, opacity: checked ? 1 : 0.35 }}
+                      />
+                      <span className="max-w-[130px] truncate">{t.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+
           <div className="rounded-lg border bg-white/80 px-3 py-2 text-xs text-muted-foreground flex items-center justify-between">
             <span>Tổng đã chọn:</span>
             <span className="font-mono font-semibold text-slate-800">
@@ -708,6 +815,7 @@ export const BoardAnalyticsPage: React.FC = () => {
         <WeeklyChartRow
           boardId={boardId}
           currentUserId={currentUser?.id}
+          showTopicFilter
           title={(metric) =>
             metric === "hours"
               ? "3. Thời gian thực theo Chủ đề mỗi ngày (giờ)"
@@ -780,6 +888,7 @@ export const BoardAnalyticsPage: React.FC = () => {
         <WeeklyChartRow
           boardId={boardId}
           currentUserId={currentUser?.id}
+          showTopicFilter
           title={(metric) =>
             metric === "hours"
               ? "4. Tỷ trọng theo Chủ đề trong tuần (Giờ thực)"

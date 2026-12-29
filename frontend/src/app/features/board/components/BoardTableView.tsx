@@ -24,7 +24,6 @@ import { toast } from "sonner";
 import { cardsApi } from "../../../api/cards.api";
 import type { BoardDetail, Card } from "../../../types/api";
 import { Avatar, AvatarFallback, AvatarImage } from "../../../components/ui/avatar";
-import { Badge } from "../../../components/ui/badge";
 import { Button } from "../../../components/ui/button";
 import { Input } from "../../../components/ui/input";
 import {
@@ -306,13 +305,13 @@ export const BoardTableView: React.FC<BoardTableViewProps> = ({
   ) / 100;
 
   return (
-    <div className="relative flex flex-col h-full bg-background/95 backdrop-blur-md rounded-xl sm:rounded-2xl border border-border/60 shadow-xl overflow-hidden m-1 sm:m-3">
+    <div className="relative flex flex-col h-full bg-white dark:bg-zinc-950 rounded-lg border border-zinc-200/90 dark:border-zinc-800 shadow-xs overflow-hidden m-1 sm:m-2">
       {/* Toolbar */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between border-b px-3 sm:px-5 py-3 bg-muted/30 gap-2.5">
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <TableIcon className="h-4 w-4 text-primary shrink-0" />
-          <h2 className="text-sm sm:text-base font-bold">Bảng dữ liệu</h2>
-          <span className="text-xs text-muted-foreground bg-muted px-2 py-0.5 rounded-full border border-border/40 font-mono">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between border-b border-zinc-200 dark:border-zinc-800 px-3 sm:px-4 py-2.5 bg-white dark:bg-zinc-950 gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          <TableIcon className="h-4 w-4 text-zinc-500 shrink-0" />
+          <h2 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">Bảng</h2>
+          <span className="text-xs text-zinc-500 tabular-nums">
             {filteredAndSortedRows.length} thẻ · {totalHoursAll}h
           </span>
         </div>
@@ -320,9 +319,9 @@ export const BoardTableView: React.FC<BoardTableViewProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           {/* Group By */}
           <div className="flex items-center gap-1.5 text-xs">
-            <Layers className="h-3.5 w-3.5 text-muted-foreground" />
+            <Layers className="h-3.5 w-3.5 text-zinc-400" />
             <Select value={groupBy} onValueChange={(v) => setGroupBy(v as GroupByMode)}>
-              <SelectTrigger className="h-8 w-36 text-xs bg-background">
+              <SelectTrigger className="h-7 w-36 text-xs bg-white border-zinc-200 shadow-none">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -335,24 +334,24 @@ export const BoardTableView: React.FC<BoardTableViewProps> = ({
           </div>
 
           {/* Status Filter Pills */}
-          <div className="flex items-center gap-1 bg-muted p-1 rounded-lg border border-border/40 text-xs overflow-x-auto">
+          <div className="flex items-center gap-0.5 bg-zinc-100 dark:bg-zinc-900 p-0.5 rounded-md text-xs overflow-x-auto">
             {(
               [
-                { id: "all", label: "Tất cả", cls: "text-foreground" },
-                { id: "in_progress", label: "Đang làm", cls: "text-blue-600" },
-                { id: "done", label: "Done", cls: "text-emerald-600" },
-                { id: "overdue", label: "Quá hạn", cls: "text-red-600" },
-                { id: "canceled", label: "Cancel", cls: "text-slate-500" },
+                { id: "all", label: "Tất cả" },
+                { id: "in_progress", label: "Đang làm" },
+                { id: "done", label: "Done" },
+                { id: "overdue", label: "Quá hạn" },
+                { id: "canceled", label: "Cancel" },
               ] as const
             ).map((tab) => (
               <button
                 key={tab.id}
                 type="button"
                 onClick={() => setStatusFilter(tab.id)}
-                className={`px-2.5 py-1 rounded-md transition-colors shrink-0 ${
+                className={`px-2.5 py-1 rounded-[5px] transition-colors shrink-0 ${
                   statusFilter === tab.id
-                    ? `bg-background font-semibold shadow-2xs ${tab.cls}`
-                    : "text-muted-foreground hover:text-foreground"
+                    ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 font-medium shadow-2xs"
+                    : "text-zinc-500 hover:text-zinc-900"
                 }`}
               >
                 {tab.label}
@@ -365,7 +364,7 @@ export const BoardTableView: React.FC<BoardTableViewProps> = ({
       {/* Table Body */}
       <div className="flex-1 overflow-auto">
         <table className="w-full min-w-[920px] text-left text-xs border-collapse">
-          <thead className="bg-muted/70 text-muted-foreground font-semibold sticky top-0 z-10 border-b">
+          <thead className="bg-zinc-50/90 dark:bg-zinc-900/80 text-zinc-500 font-medium sticky top-0 z-10 border-b border-zinc-200 dark:border-zinc-800">
             <tr>
               <th className="w-10 px-3 py-2.5 text-center">
                 <input
@@ -533,7 +532,7 @@ export const BoardTableView: React.FC<BoardTableViewProps> = ({
                               </td>
 
                               {/* Inline List Select */}
-                              <td className="px-3 py-2">
+                              <td className="px-2 py-1.5">
                                 <Select
                                   value={listId}
                                   disabled={!canWrite}
@@ -543,7 +542,7 @@ export const BoardTableView: React.FC<BoardTableViewProps> = ({
                                     }
                                   }}
                                 >
-                                  <SelectTrigger className="h-7 text-xs bg-background/80">
+                                  <SelectTrigger className="h-7 text-xs border-transparent bg-transparent shadow-none hover:bg-zinc-100 dark:hover:bg-zinc-800 focus:border-zinc-300 focus:bg-white">
                                     <SelectValue />
                                   </SelectTrigger>
                                   <SelectContent>
@@ -557,7 +556,7 @@ export const BoardTableView: React.FC<BoardTableViewProps> = ({
                               </td>
 
                               {/* Inline Topic Select */}
-                              <td className="px-3 py-2">
+                              <td className="px-2 py-1.5">
                                 <Select
                                   value={card.topicId ?? "__none__"}
                                   disabled={!canWrite}
@@ -568,8 +567,8 @@ export const BoardTableView: React.FC<BoardTableViewProps> = ({
                                     })
                                   }
                                 >
-                                  <SelectTrigger className="h-7 text-xs bg-background/80">
-                                    <SelectValue placeholder="Chưa chọn" />
+                                  <SelectTrigger className="h-7 text-xs border-transparent bg-transparent shadow-none hover:bg-zinc-100 dark:hover:bg-zinc-800 focus:border-zinc-300 focus:bg-white">
+                                    <SelectValue placeholder="—" />
                                   </SelectTrigger>
                                   <SelectContent>
                                     <SelectItem value="__none__">Không có</SelectItem>
@@ -577,7 +576,7 @@ export const BoardTableView: React.FC<BoardTableViewProps> = ({
                                       <SelectItem key={t.id} value={t.id}>
                                         <span className="inline-flex items-center gap-1.5">
                                           <span
-                                            className="h-2.5 w-2.5 rounded-full shrink-0"
+                                            className="h-2 w-2 rounded-full shrink-0"
                                             style={{ backgroundColor: t.color || "#64748B" }}
                                           />
                                           {t.name}
@@ -589,18 +588,21 @@ export const BoardTableView: React.FC<BoardTableViewProps> = ({
                               </td>
 
                               {/* Labels */}
-                              <td className="px-3 py-2">
+                              <td className="px-3 py-1.5">
                                 <div className="flex flex-wrap gap-1">
                                   {(card.labels ?? []).length === 0 ? (
-                                    <span className="text-muted-foreground/40">—</span>
+                                    <span className="text-zinc-300">—</span>
                                   ) : (
                                     (card.labels ?? []).slice(0, 3).map((l) => (
                                       <span
                                         key={l.id}
-                                        className="px-1.5 py-0.5 rounded text-[10px] font-semibold text-white truncate max-w-[85px]"
-                                        style={{ backgroundColor: l.color || "#64748B" }}
+                                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-[11px] font-medium text-zinc-700 dark:text-zinc-300 truncate max-w-[90px]"
                                       >
-                                        {l.name}
+                                        <span
+                                          className="h-1.5 w-1.5 rounded-full shrink-0"
+                                          style={{ backgroundColor: l.color || "#64748B" }}
+                                        />
+                                        <span className="truncate">{l.name}</span>
                                       </span>
                                     ))
                                   )}
@@ -608,19 +610,19 @@ export const BoardTableView: React.FC<BoardTableViewProps> = ({
                               </td>
 
                               {/* Assignees */}
-                              <td className="px-3 py-2">
+                              <td className="px-3 py-1.5">
                                 {(card.assignees ?? []).length === 0 ? (
-                                  <span className="text-muted-foreground/40">—</span>
+                                  <span className="text-zinc-300">—</span>
                                 ) : (
                                   <div className="flex -space-x-1.5">
                                     {(card.assignees ?? []).slice(0, 3).map((u) => (
                                       <Avatar
                                         key={u.id}
-                                        className="h-6 w-6 border border-background"
+                                        className="h-5 w-5 border border-white dark:border-zinc-950"
                                         title={u.displayName || u.email}
                                       >
                                         {u.avatarUrl ? <AvatarImage src={u.avatarUrl} /> : null}
-                                        <AvatarFallback className="text-[9px] bg-primary/10 text-primary">
+                                        <AvatarFallback className="text-[9px] bg-zinc-200 text-zinc-700">
                                           {(u.displayName || u.email || "?").slice(0, 2).toUpperCase()}
                                         </AvatarFallback>
                                       </Avatar>
@@ -630,7 +632,7 @@ export const BoardTableView: React.FC<BoardTableViewProps> = ({
                               </td>
 
                               {/* Inline Due Date */}
-                              <td className="px-3 py-2">
+                              <td className="px-2 py-1.5">
                                 <input
                                   type="date"
                                   disabled={!canWrite}
@@ -640,47 +642,50 @@ export const BoardTableView: React.FC<BoardTableViewProps> = ({
                                     const iso = val ? new Date(`${val}T17:00:00`).toISOString() : null;
                                     updateDueMutation.mutate({ cardId: card.id, dueAt: iso });
                                   }}
-                                  className={`h-7 w-full rounded-md border bg-background/80 px-2 text-[11px] outline-none focus:ring-1 focus:ring-primary ${
-                                    isOverdue ? "border-red-300 text-red-600 font-semibold" : "text-foreground"
+                                  className={`h-7 w-full rounded-md border border-transparent bg-transparent px-1.5 text-[11px] tabular-nums outline-none hover:bg-zinc-100 focus:border-zinc-300 focus:bg-white ${
+                                    isOverdue ? "text-red-600 font-medium" : "text-zinc-600"
                                   }`}
                                 />
                               </td>
 
                               {/* Checklist & Logged Hours */}
-                              <td className="px-3 py-2 font-mono text-[11px] text-muted-foreground">
-                                <div className="flex items-center gap-2">
+                              <td className="px-3 py-1.5 tabular-nums text-[11px] text-zinc-500">
+                                <div className="flex items-center gap-2.5">
                                   {(card.checklistTotal ?? 0) > 0 ? (
                                     <span className="inline-flex items-center gap-1">
-                                      <ListChecks className="h-3 w-3" />
+                                      <ListChecks className="h-3 w-3 text-zinc-400" />
                                       {card.checklistDone ?? 0}/{card.checklistTotal}
                                     </span>
                                   ) : null}
                                   <span className="inline-flex items-center gap-1">
-                                    <Clock className="h-3 w-3" />
+                                    <Clock className="h-3 w-3 text-zinc-400" />
                                     {formatHours(card.loggedSeconds)}
                                   </span>
                                 </div>
                               </td>
 
                               {/* Status */}
-                              <td className="px-3 py-2">
+                              <td className="px-3 py-1.5">
                                 {statusKey === "done" ? (
-                                  <Badge className="bg-emerald-500/10 text-emerald-700 border-emerald-500/30 text-[10px]">
+                                  <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-700">
+                                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                                     Done
-                                  </Badge>
+                                  </span>
                                 ) : statusKey === "canceled" ? (
-                                  <Badge variant="outline" className="text-slate-500 text-[10px]">
+                                  <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-zinc-400">
+                                    <span className="h-1.5 w-1.5 rounded-full bg-zinc-300" />
                                     Cancel
-                                  </Badge>
+                                  </span>
                                 ) : statusKey === "overdue" ? (
-                                  <Badge className="bg-red-500/10 text-red-600 border-red-500/30 text-[10px]">
-                                    <AlertCircle className="h-3 w-3 mr-1" />
+                                  <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-red-600">
+                                    <AlertCircle className="h-3 w-3" />
                                     Quá hạn
-                                  </Badge>
+                                  </span>
                                 ) : (
-                                  <Badge className="bg-blue-500/10 text-blue-600 border-blue-500/30 text-[10px]">
+                                  <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-zinc-600">
+                                    <span className="h-1.5 w-1.5 rounded-full bg-zinc-400" />
                                     Đang làm
-                                  </Badge>
+                                  </span>
                                 )}
                               </td>
                             </tr>

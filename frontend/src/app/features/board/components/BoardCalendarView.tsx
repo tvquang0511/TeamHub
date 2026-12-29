@@ -156,25 +156,26 @@ export const BoardCalendarView: React.FC<BoardCalendarViewProps> = ({
       : `${format(calendarDays[0], "dd/MM")} – ${format(calendarDays[6], "dd/MM/yyyy")}`;
 
   return (
-    <div className="flex flex-col h-full bg-background/95 backdrop-blur-md rounded-xl sm:rounded-2xl border border-border/60 shadow-xl overflow-hidden m-1 sm:m-3">
+    <div className="flex flex-col h-full bg-white dark:bg-zinc-950 rounded-lg border border-zinc-200/90 dark:border-zinc-800 shadow-xs overflow-hidden m-1 sm:m-2">
       {/* Header Toolbar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b px-3 sm:px-5 py-3 bg-muted/30 gap-2.5 shrink-0">
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <CalendarDays className="h-4 w-4 text-primary shrink-0" />
-          <h2 className="text-sm sm:text-base font-bold">Lịch công việc</h2>
-          <span className="text-xs font-semibold bg-background px-2.5 py-1 rounded-md border">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-zinc-200 dark:border-zinc-800 px-3 sm:px-4 py-2.5 bg-white dark:bg-zinc-950 gap-2 shrink-0">
+        <div className="flex items-center gap-2 flex-wrap">
+          <CalendarDays className="h-4 w-4 text-zinc-500 shrink-0" />
+          <h2 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
             {headerRangeLabel}
-          </span>
+          </h2>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {/* Month / Week Switcher */}
-          <div className="flex items-center gap-1 bg-muted p-0.5 rounded-lg border text-xs">
+          <div className="flex items-center gap-0.5 bg-zinc-100 dark:bg-zinc-900 p-0.5 rounded-md text-xs">
             <button
               type="button"
               onClick={() => setMode("month")}
-              className={`px-2.5 py-1 rounded-md transition-colors ${
-                mode === "month" ? "bg-background font-semibold shadow-2xs" : "text-muted-foreground"
+              className={`px-2.5 py-1 rounded-[5px] transition-colors ${
+                mode === "month"
+                  ? "bg-white dark:bg-zinc-800 text-zinc-900 font-medium shadow-2xs"
+                  : "text-zinc-500 hover:text-zinc-900"
               }`}
             >
               Tháng
@@ -182,8 +183,10 @@ export const BoardCalendarView: React.FC<BoardCalendarViewProps> = ({
             <button
               type="button"
               onClick={() => setMode("week")}
-              className={`px-2.5 py-1 rounded-md transition-colors ${
-                mode === "week" ? "bg-background font-semibold shadow-2xs" : "text-muted-foreground"
+              className={`px-2.5 py-1 rounded-[5px] transition-colors ${
+                mode === "week"
+                  ? "bg-white dark:bg-zinc-800 text-zinc-900 font-medium shadow-2xs"
+                  : "text-zinc-500 hover:text-zinc-900"
               }`}
             >
               Tuần
@@ -195,7 +198,7 @@ export const BoardCalendarView: React.FC<BoardCalendarViewProps> = ({
               type="button"
               variant="outline"
               size="sm"
-              className="h-8 text-xs"
+              className="h-7 text-xs border-zinc-200 shadow-none"
               onClick={() => setCursorDate(new Date())}
             >
               Hôm nay
@@ -204,23 +207,23 @@ export const BoardCalendarView: React.FC<BoardCalendarViewProps> = ({
               type="button"
               variant="outline"
               size="icon"
-              className="h-8 w-8"
+              className="h-7 w-7 border-zinc-200 shadow-none"
               onClick={() =>
                 setCursorDate((d) => (mode === "month" ? addMonths(d, -1) : addWeeks(d, -1)))
               }
             >
-              <ChevronLeft className="h-4 w-4" />
+              <ChevronLeft className="h-3.5 w-3.5" />
             </Button>
             <Button
               type="button"
               variant="outline"
               size="icon"
-              className="h-8 w-8"
+              className="h-7 w-7 border-zinc-200 shadow-none"
               onClick={() =>
                 setCursorDate((d) => (mode === "month" ? addMonths(d, 1) : addWeeks(d, 1)))
               }
             >
-              <ChevronRight className="h-4 w-4" />
+              <ChevronRight className="h-3.5 w-3.5" />
             </Button>
           </div>
 
@@ -228,10 +231,10 @@ export const BoardCalendarView: React.FC<BoardCalendarViewProps> = ({
             type="button"
             variant={showUnscheduled ? "secondary" : "outline"}
             size="sm"
-            className="h-8 text-xs"
+            className="h-7 text-xs border-zinc-200 shadow-none"
             onClick={() => setShowUnscheduled((v) => !v)}
           >
-            <PanelRight className="mr-1.5 h-3.5 w-3.5" />
+            <PanelRight className="mr-1.5 h-3.5 w-3.5 text-zinc-500" />
             Chưa đặt hạn ({unscheduled.length})
           </Button>
         </div>
@@ -376,7 +379,6 @@ export const BoardCalendarView: React.FC<BoardCalendarViewProps> = ({
                         new Date(card.dueAt!).getTime() < today.getTime() &&
                         !card.isDone &&
                         !card.isCanceled;
-                      const accent = card.topic?.color || "#2563EB";
 
                       return (
                         <div
@@ -387,23 +389,27 @@ export const BoardCalendarView: React.FC<BoardCalendarViewProps> = ({
                             e.dataTransfer.effectAllowed = "move";
                           }}
                           onClick={() => onCardClick(card.id)}
-                          className={`rounded-md border px-2 py-1 text-[11px] cursor-pointer transition-all hover:shadow-xs ${
+                          className={`rounded-md border px-2 py-1 text-[11px] cursor-pointer transition-colors ${
                             card.isDone
-                              ? "bg-emerald-50/80 border-emerald-200 text-emerald-900"
+                              ? "bg-zinc-50 border-zinc-200/80 text-zinc-500 hover:bg-zinc-100"
                               : card.isCanceled
-                                ? "bg-slate-100 border-slate-200 text-slate-500 opacity-70"
+                                ? "bg-zinc-50/70 border-zinc-200/60 text-zinc-400"
                                 : isOverdue
-                                  ? "bg-red-50/90 border-red-200 text-red-900"
-                                  : "bg-white border-border hover:border-primary/40 text-foreground"
+                                  ? "bg-red-50/60 border-red-200/80 text-red-900 hover:bg-red-50"
+                                  : "bg-white border-zinc-200/90 text-zinc-800 hover:bg-zinc-50 hover:border-zinc-300"
                           }`}
-                          style={{ borderLeftWidth: "3px", borderLeftColor: accent }}
                           title={card.title}
                         >
-                          <div className="flex items-center gap-1">
+                          <div className="flex items-center gap-1.5">
                             {card.isDone ? (
                               <CheckCircle2 className="h-3 w-3 text-emerald-600 shrink-0" />
                             ) : isOverdue ? (
                               <AlertCircle className="h-3 w-3 text-red-500 shrink-0" />
+                            ) : card.topic?.color ? (
+                              <span
+                                className="h-1.5 w-1.5 rounded-full shrink-0"
+                                style={{ backgroundColor: card.topic.color }}
+                              />
                             ) : null}
                             <span
                               className={`truncate font-medium ${
@@ -415,23 +421,20 @@ export const BoardCalendarView: React.FC<BoardCalendarViewProps> = ({
                           </div>
 
                           {mode === "week" ? (
-                            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
+                            <div className="mt-1 flex flex-wrap items-center gap-2 text-[10px] text-zinc-500">
                               {card.topic?.name ? (
-                                <span
-                                  className="rounded px-1 py-0 text-white font-medium"
-                                  style={{ backgroundColor: accent }}
-                                >
+                                <span className="truncate max-w-[110px] text-zinc-600">
                                   {card.topic.name}
                                 </span>
                               ) : null}
                               {(card.checklistTotal ?? 0) > 0 ? (
-                                <span className="inline-flex items-center gap-0.5">
+                                <span className="inline-flex items-center gap-0.5 tabular-nums">
                                   <ListChecks className="h-2.5 w-2.5" />
                                   {card.checklistDone ?? 0}/{card.checklistTotal}
                                 </span>
                               ) : null}
                               {(card.loggedSeconds ?? 0) > 0 ? (
-                                <span className="inline-flex items-center gap-0.5">
+                                <span className="inline-flex items-center gap-0.5 tabular-nums">
                                   <Clock className="h-2.5 w-2.5" />
                                   {Math.round(((card.loggedSeconds ?? 0) / 3600) * 10) / 10}h
                                 </span>
@@ -472,17 +475,21 @@ export const BoardCalendarView: React.FC<BoardCalendarViewProps> = ({
                       e.dataTransfer.effectAllowed = "move";
                     }}
                     onClick={() => onCardClick(card.id)}
-                    className="rounded-lg border bg-background px-2.5 py-2 text-xs cursor-grab active:cursor-grabbing hover:border-primary/50 shadow-2xs transition-colors"
-                    style={{
-                      borderLeftWidth: "3px",
-                      borderLeftColor: card.topic?.color || "#94A3B8",
-                    }}
+                    className="rounded-md border border-zinc-200/90 bg-white px-2.5 py-2 text-xs cursor-grab active:cursor-grabbing hover:bg-zinc-50 hover:border-zinc-300 transition-colors"
                   >
-                    <div className="font-medium truncate text-foreground">{card.title}</div>
-                    <div className="mt-0.5 text-[10px] text-muted-foreground flex items-center justify-between">
+                    <div className="flex items-center gap-1.5">
+                      {card.topic?.color ? (
+                        <span
+                          className="h-1.5 w-1.5 rounded-full shrink-0"
+                          style={{ backgroundColor: card.topic.color }}
+                        />
+                      ) : null}
+                      <span className="font-medium truncate text-zinc-800">{card.title}</span>
+                    </div>
+                    <div className="mt-1 text-[10px] text-zinc-500 flex items-center justify-between">
                       <span className="truncate">{listName}</span>
                       {card.topic?.name ? (
-                        <span className="truncate max-w-[90px] font-medium">{card.topic.name}</span>
+                        <span className="truncate max-w-[90px]">{card.topic.name}</span>
                       ) : null}
                     </div>
                   </div>

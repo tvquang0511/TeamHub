@@ -182,13 +182,13 @@ export const BoardTimelineView: React.FC<BoardTimelineViewProps> = ({
   const stepDays = zoom === "2weeks" ? 7 : 14;
 
   return (
-    <div className="flex flex-col h-full bg-background/95 backdrop-blur-md rounded-xl sm:rounded-2xl border border-border/60 shadow-xl overflow-hidden m-1 sm:m-3">
+    <div className="flex flex-col h-full bg-white dark:bg-zinc-950 rounded-lg border border-zinc-200/90 dark:border-zinc-800 shadow-xs overflow-hidden m-1 sm:m-2">
       {/* Controls Bar */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between border-b px-3 sm:px-5 py-3 bg-muted/30 gap-2.5 shrink-0">
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <CalendarIcon className="h-4 w-4 text-primary shrink-0" />
-          <h2 className="text-sm sm:text-base font-bold">Dòng thời gian (Timeline)</h2>
-          <span className="text-xs text-muted-foreground bg-muted px-2.5 py-0.5 rounded-full border border-border/40 font-mono">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between border-b border-zinc-200 dark:border-zinc-800 px-3 sm:px-4 py-2.5 bg-white dark:bg-zinc-950 gap-2 shrink-0">
+        <div className="flex items-center gap-2 flex-wrap">
+          <CalendarIcon className="h-4 w-4 text-zinc-500 shrink-0" />
+          <h2 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">Timeline</h2>
+          <span className="text-xs text-zinc-500 tabular-nums">
             {format(timelineDays[0], "dd/MM")} – {format(timelineDays[timelineDays.length - 1], "dd/MM/yyyy")}
           </span>
         </div>
@@ -196,9 +196,9 @@ export const BoardTimelineView: React.FC<BoardTimelineViewProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           {/* Group by */}
           <div className="flex items-center gap-1.5 text-xs">
-            <Layers className="h-3.5 w-3.5 text-muted-foreground" />
+            <Layers className="h-3.5 w-3.5 text-zinc-400" />
             <Select value={groupBy} onValueChange={(v) => setGroupBy(v as GroupByMode)}>
-              <SelectTrigger className="h-8 w-36 text-xs bg-background">
+              <SelectTrigger className="h-7 w-36 text-xs bg-white border-zinc-200 shadow-none">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -210,12 +210,12 @@ export const BoardTimelineView: React.FC<BoardTimelineViewProps> = ({
           </div>
 
           {/* Zoom */}
-          <div className="flex items-center gap-1 bg-muted p-0.5 rounded-lg border text-xs">
+          <div className="flex items-center gap-0.5 bg-zinc-100 dark:bg-zinc-900 p-0.5 rounded-md text-xs">
             <button
               type="button"
               onClick={() => setZoom("2weeks")}
-              className={`px-2.5 py-1 rounded-md transition-colors ${
-                zoom === "2weeks" ? "bg-background font-semibold shadow-2xs" : "text-muted-foreground"
+              className={`px-2.5 py-1 rounded-[5px] transition-colors ${
+                zoom === "2weeks" ? "bg-white dark:bg-zinc-800 text-zinc-900 font-medium shadow-2xs" : "text-zinc-500 hover:text-zinc-900"
               }`}
             >
               2 Tuần
@@ -223,8 +223,8 @@ export const BoardTimelineView: React.FC<BoardTimelineViewProps> = ({
             <button
               type="button"
               onClick={() => setZoom("month")}
-              className={`px-2.5 py-1 rounded-md transition-colors ${
-                zoom === "month" ? "bg-background font-semibold shadow-2xs" : "text-muted-foreground"
+              className={`px-2.5 py-1 rounded-[5px] transition-colors ${
+                zoom === "month" ? "bg-white dark:bg-zinc-800 text-zinc-900 font-medium shadow-2xs" : "text-zinc-500 hover:text-zinc-900"
               }`}
             >
               1 Tháng
@@ -238,7 +238,7 @@ export const BoardTimelineView: React.FC<BoardTimelineViewProps> = ({
               variant="outline"
               size="sm"
               onClick={() => setAnchorDate(startOfDay(new Date()))}
-              className="h-8 text-xs"
+              className="h-7 text-xs border-zinc-200 shadow-none"
             >
               Hôm nay
             </Button>
@@ -247,18 +247,18 @@ export const BoardTimelineView: React.FC<BoardTimelineViewProps> = ({
               variant="outline"
               size="icon"
               onClick={() => setAnchorDate((d) => addDays(d, -stepDays))}
-              className="h-8 w-8"
+              className="h-7 w-7 border-zinc-200 shadow-none"
             >
-              <ChevronLeft className="h-4 w-4" />
+              <ChevronLeft className="h-3.5 w-3.5" />
             </Button>
             <Button
               type="button"
               variant="outline"
               size="icon"
               onClick={() => setAnchorDate((d) => addDays(d, stepDays))}
-              className="h-8 w-8"
+              className="h-7 w-7 border-zinc-200 shadow-none"
             >
-              <ChevronRight className="h-4 w-4" />
+              <ChevronRight className="h-3.5 w-3.5" />
             </Button>
           </div>
         </div>
@@ -344,36 +344,36 @@ export const BoardTimelineView: React.FC<BoardTimelineViewProps> = ({
                           new Date(card.dueAt!).getTime() < Date.now() &&
                           !card.isDone &&
                           !card.isCanceled;
-                        const barColor = card.isDone
-                          ? "#10B981"
+                        const barClass = card.isDone
+                          ? "bg-emerald-50 border-emerald-200 text-emerald-900 hover:bg-emerald-100/80"
                           : card.isCanceled
-                            ? "#94A3B8"
+                            ? "bg-zinc-100 border-zinc-200 text-zinc-400"
                             : isOverdue
-                              ? "#EF4444"
-                              : card.topic?.color || "#2563EB";
+                              ? "bg-red-50 border-red-200 text-red-900 hover:bg-red-100/80"
+                              : "bg-zinc-900 border-zinc-900 text-white hover:bg-zinc-800";
 
                         return (
                           <div
                             key={`${grp.key}-${card.id}`}
-                            className="flex items-center border-b border-border/20 hover:bg-muted/30 transition-colors"
+                            className="flex items-center border-b border-zinc-100 dark:border-zinc-800/80 hover:bg-zinc-50/70 transition-colors"
                           >
                             {/* Sticky Card Title */}
                             <button
                               type="button"
                               onClick={() => onCardClick(card.id)}
-                              className="w-44 sm:w-64 shrink-0 sticky left-0 z-10 bg-background/95 px-3 sm:px-4 py-2 text-left text-xs font-medium text-foreground truncate border-r border-border/30 flex items-center gap-1.5 hover:text-primary"
+                              className="w-44 sm:w-64 shrink-0 sticky left-0 z-10 bg-white dark:bg-zinc-950 px-3 sm:px-4 py-2 text-left text-xs font-medium text-zinc-800 dark:text-zinc-200 truncate border-r border-zinc-200/80 flex items-center gap-1.5 hover:text-zinc-950"
                               title={card.title}
                             >
                               {card.isDone ? (
                                 <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
                               ) : card.isCanceled ? (
-                                <XCircle className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                                <XCircle className="h-3.5 w-3.5 text-zinc-400 shrink-0" />
                               ) : isOverdue ? (
                                 <AlertCircle className="h-3.5 w-3.5 text-red-500 shrink-0" />
                               ) : (
-                                <Clock className="h-3.5 w-3.5 text-blue-500 shrink-0" />
+                                <Clock className="h-3.5 w-3.5 text-zinc-400 shrink-0" />
                               )}
-                              <span className={`truncate ${card.isDone || card.isCanceled ? "line-through text-muted-foreground" : ""}`}>
+                              <span className={`truncate ${card.isDone || card.isCanceled ? "line-through text-zinc-400" : ""}`}>
                                 {card.title}
                               </span>
                             </button>
@@ -391,8 +391,8 @@ export const BoardTimelineView: React.FC<BoardTimelineViewProps> = ({
                                     <div
                                       key={idx}
                                       style={{ width: `${colWidthPx}px` }}
-                                      className={`h-full border-r border-border/20 ${
-                                        isWeekend ? "bg-slate-100/70" : ""
+                                      className={`h-full border-r border-zinc-100 ${
+                                        isWeekend ? "bg-zinc-50/90" : ""
                                       }`}
                                     />
                                   );
@@ -402,7 +402,7 @@ export const BoardTimelineView: React.FC<BoardTimelineViewProps> = ({
                               {/* Vertical Today Line */}
                               {todayIdx >= 0 ? (
                                 <div
-                                  className="absolute top-0 bottom-0 w-0.5 bg-red-500/75 pointer-events-none z-10"
+                                  className="absolute top-0 bottom-0 w-px bg-rose-500/80 pointer-events-none z-10"
                                   style={{ left: `${todayIdx * colWidthPx + colWidthPx / 2}px` }}
                                 />
                               ) : null}
@@ -412,28 +412,26 @@ export const BoardTimelineView: React.FC<BoardTimelineViewProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => setAnchorDate(startOfDay(metrics.dueDate))}
-                                  className="relative z-10 ml-2 inline-flex items-center gap-1 rounded-full border bg-background px-2 py-0.5 text-[10px] font-medium text-muted-foreground hover:text-primary shadow-2xs"
+                                  className="relative z-10 ml-2 inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-white px-2 py-0.5 text-[10px] font-medium text-zinc-600 hover:text-zinc-900"
                                 >
                                   <ArrowLeft className="h-3 w-3" />
-                                  Nhảy tới {format(metrics.dueDate, "dd/MM")}
+                                  {format(metrics.dueDate, "dd/MM")}
                                 </button>
                               ) : metrics.outOfRange === "after" ? (
                                 <button
                                   type="button"
                                   onClick={() => setAnchorDate(startOfDay(metrics.dueDate))}
-                                  className="relative z-10 ml-auto mr-2 inline-flex items-center gap-1 rounded-full border bg-background px-2 py-0.5 text-[10px] font-medium text-muted-foreground hover:text-primary shadow-2xs"
+                                  className="relative z-10 ml-auto mr-2 inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-white px-2 py-0.5 text-[10px] font-medium text-zinc-600 hover:text-zinc-900"
                                 >
-                                  Nhảy tới {format(metrics.dueDate, "dd/MM")}
+                                  {format(metrics.dueDate, "dd/MM")}
                                   <ArrowRight className="h-3 w-3" />
                                 </button>
                               ) : (
                                 <div
-                                  className="group/bar absolute z-10 h-6 rounded-md px-2 flex items-center justify-between gap-1 text-[11px] font-medium text-white shadow-xs cursor-pointer transition-all hover:brightness-95"
+                                  className={`group/bar absolute z-10 h-6 rounded-[5px] border px-2 flex items-center justify-between gap-1.5 text-[11px] font-medium cursor-pointer transition-colors ${barClass}`}
                                   style={{
                                     left: metrics.left,
                                     width: metrics.width,
-                                    backgroundColor: barColor,
-                                    opacity: card.isCanceled ? 0.65 : 1,
                                   }}
                                   onClick={() => onCardClick(card.id)}
                                   title={`${card.title} — Hạn: ${format(metrics.dueDate, "dd/MM/yyyy")}`}
@@ -445,14 +443,20 @@ export const BoardTimelineView: React.FC<BoardTimelineViewProps> = ({
                                         e.stopPropagation();
                                         shiftDueDays(card, -1);
                                       }}
-                                      className="hidden group-hover/bar:inline-flex h-4 w-4 items-center justify-center rounded bg-black/25 hover:bg-black/40 shrink-0"
+                                      className="hidden group-hover/bar:inline-flex h-4 w-4 items-center justify-center rounded bg-black/15 hover:bg-black/30 shrink-0"
                                       title="Dời sớm 1 ngày"
                                     >
                                       <ChevronLeft className="h-3 w-3" />
                                     </button>
                                   ) : null}
+                                  {card.topic?.color ? (
+                                    <span
+                                      className="h-1.5 w-1.5 rounded-full shrink-0"
+                                      style={{ backgroundColor: card.topic.color }}
+                                    />
+                                  ) : null}
                                   <span className="truncate flex-1">{card.title}</span>
-                                  <span className="text-[10px] opacity-90 font-mono shrink-0">
+                                  <span className="text-[10px] opacity-75 tabular-nums shrink-0">
                                     {format(metrics.dueDate, "dd/MM")}
                                   </span>
                                   {canWrite ? (
@@ -462,7 +466,7 @@ export const BoardTimelineView: React.FC<BoardTimelineViewProps> = ({
                                         e.stopPropagation();
                                         shiftDueDays(card, 1);
                                       }}
-                                      className="hidden group-hover/bar:inline-flex h-4 w-4 items-center justify-center rounded bg-black/25 hover:bg-black/40 shrink-0"
+                                      className="hidden group-hover/bar:inline-flex h-4 w-4 items-center justify-center rounded bg-black/15 hover:bg-black/30 shrink-0"
                                       title="Dời trễ 1 ngày"
                                     >
                                       <ChevronRight className="h-3 w-3" />
